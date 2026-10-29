@@ -48,6 +48,32 @@ def test_list_is_paginated_and_camel_case(client: TestClient, listing_service: M
     assert (call["pagination_params"].page, call["pagination_params"].size) == (1, 10)
 
 
+@pytest.mark.parametrize("size", [0, -1, 501])
+def test_list_with_size_outside_1_to_500_is_422(
+    client: TestClient, listing_service: Mock, size: int
+) -> None:
+    response = client.get(f"/api/listings?size={size}")
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "validation_error"
+    assert set(body["fieldErrors"]) == {"size"}
+    listing_service.list.assert_not_called()  # no unbounded query reaches the service
+
+
+@pytest.mark.parametrize(
+    ("query", "field"), [("page=0", "page"), ("page=-1", "page"), ("search=" + "a" * 81, "search")]
+)
+def test_list_with_invalid_page_or_search_is_422(
+    client: TestClient, listing_service: Mock, query: str, field: str
+) -> None:
+    response = client.get(f"/api/listings?{query}")
+
+    assert response.status_code == 422
+    assert set(response.json()["fieldErrors"]) == {field}
+    listing_service.list.assert_not_called()
+
+
 def test_get_unknown_listing_is_404_with_error_shape(
     client: TestClient, listing_service: Mock
 ) -> None:

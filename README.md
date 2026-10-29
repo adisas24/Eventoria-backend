@@ -15,12 +15,24 @@ Prerequisites: Python 3.13 and [Poetry](https://python-poetry.org/docs/#installa
 
 ```bash
 poetry install            # creates .venv (in the project) and installs everything from poetry.lock
+cp -n .env.example .env   # first time only; -n never overwrites an existing .env
+                          # then open .env and make sure it has ENVIRONMENT=dev (see below)
 poetry run migrate        # creates data/app.db with all tables (alembic upgrade head)
-poetry run seed           # demo user demo@example.com / demo1234 and 3 listings
+poetry run seed           # dev only: demo@example.com (random password, printed once after saving) and 3 listings
 poetry run start          # http://localhost:8000/docs
 ```
 
-Configuration is read from `.env` (copy `.env.example`); every variable has a working default.
+Configuration is read from `.env`, which is gitignored and stays on your machine:
+
+- `ENVIRONMENT` is **required** and has no default. Set `ENVIRONMENT=dev` locally; without it `seed` and
+  `start` stop with `1 validation error for Settings` / `ENVIRONMENT` / `Field required` (migrations do not
+  need it). The error never shows the
+  values read from `.env`.
+- Outside `dev` the app refuses to start with the development `JWT_SECRET_KEY` or a key shorter than 32 bytes,
+  and `seed` refuses to run. Generate a key with `python -c "import secrets; print(secrets.token_hex(32))"`.
+- A container (`docker/`) gets the same variables from its environment; the image sets none of them.
+- Every other variable has a working default.
+
 The frontend dev server proxies `/api` to port 8000, so run both at once.
 
 ## Switch to Postgres
@@ -32,6 +44,12 @@ poetry run migrate && poetry run seed
 ```
 
 Nothing else changes: the same models, migrations and tests run against both databases.
+
+> **Required fix before Postgres is used with a real password:** `alembic/env.py` passes the database URL
+> through Alembic's ini config, and a password containing any character that needs URL encoding (anything
+> other than letters, digits and `-._~`, e.g. `@ : / % # ? ! $`) makes that step fail with an error message
+> that contains the full URL, password included. The local `app:app` dev database is not
+> affected. See `docs/phase-1-prerequisites.md` (P1); do not paste such errors into issues or chats.
 
 ## Layout
 

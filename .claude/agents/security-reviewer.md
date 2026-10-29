@@ -17,7 +17,7 @@ Read before you look at the diff:
 
 ## Check
 1. Auth on writes: every `POST`, `PATCH`, `DELETE` has `current_user: Annotated[CurrentUser, Depends(get_current_user)]` unless `docs/entities.md` marks it public; `get_optional_user` only on reads that are allowed both ways
-2. Ownership / IDOR: for every record with an owner, the service compares `record.owner_id` with `current_user.id` before update and delete and raises its `Not...OwnerException` (`403`); list and detail endpoints for private data filter by the user; the id in the path is never trusted to imply ownership (ADR-006)
+2. Ownership / IDOR: for every record with an owner, the service compares `record.owner_id` with `current_user.id` before update and delete and raises its `Not...OwnerException` (`403`) for a record everyone can read, or its not-found exception (`404`) for a private record so ids cannot be probed (ADR-006 amended); list and detail endpoints for private data filter by the user; the id in the path is never trusted to imply ownership (ADR-006)
 3. Identity from the body: no input schema has `id`, `ownerId`, `userId`, `isAdmin` or a role field the client could set (ADR-006)
 4. Secrets: no key, password, token or connection string in code, tests, seeds or docs; settings come from `app.config.settings` through the DI container (`Settings`), never `os.environ` in a domain; the dev `JWT_SECRET_KEY` default is not used anywhere else; `.env` is not read by the agent and `.env.example` has placeholders only
 5. SQL injection: no `text(`, no f-string or `.format()` building SQL; `ilike(f"%{x}%")` is fine, string concatenation into a statement is not (ADR-012)

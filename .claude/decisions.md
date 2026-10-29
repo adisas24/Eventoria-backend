@@ -34,6 +34,7 @@ team would otherwise re-discuss; never renumber an old one, mark it "superseded 
 **Context:** `ownerId` in a request body lets any signed-in user create or claim records as someone else.
 **Decision:** write endpoints depend on `get_current_user` (`CurrentUser`); the service sets `owner_id=current_user.id`; request schemas have no `id` or `ownerId`; ownership is checked in the service and raises the domain's `Not...OwnerException` (`403`).
 **Consequence:** IDOR is a review item for `security-reviewer`; tests include a `403` for every owned record.
+*Amended (Eventoria):* the `403` applies to a record everyone can read (a listing). A record that is private to its owner (an event request) answers `404` to anyone else, so its id cannot be probed; see the error table in `docs/entities.md`.
 
 ### ADR-007 · Invariants are database constraints, not `if` statements
 **Context:** "one email per user" checked with a `SELECT` then `INSERT` fails under two concurrent requests, and does not hold for rows written by a script.
@@ -57,7 +58,7 @@ team would otherwise re-discuss; never renumber an old one, mark it "superseded 
 
 ### ADR-011 · Tests are part of the endpoint, in two layers
 **Context:** an endpoint that "works in the browser" is not verified for the cases that matter: no token, wrong user, unknown id, bad input; a suite that needs a database for every assertion is slow and hides which layer broke.
-**Decision:** `tests/unit/test_<name>_api.py` tests the HTTP layer with the service replaced by `create_autospec(I...Service)` in the DI container (routing, validation, auth, error shape, what reached the service); `tests/integration/test_<name>.py` runs the whole stack against a temporary SQLite database through the API with the fixtures `auth_headers`, `other_auth_headers`, `<entity>_id`; every route has the happy path plus `401`, `403`, `404`, `422` with `fieldErrors` where they apply.
+**Decision:** `tests/unit/test_<name>_api.py` tests the HTTP layer with the service replaced by `create_autospec(I...Service)` in the DI container (routing, validation, auth, error shape, what reached the service); `tests/integration/test_<name>.py` runs the whole stack against a temporary SQLite database through the API with the fixtures `auth_headers`, `other_auth_headers`, `<entity>_id`; every route has the happy path plus `401`, `403`, `404`, `422` with `fieldErrors` where they apply (*amended (Eventoria):* for a private record, the non-owner case is a `404` test, see ADR-006).
 **Consequence:** `verify-changes` runs the suite when the agent stops; a new endpoint without tests is BLOCKED in `/review-changes`.
 
 ### ADR-012 · No SQL strings
@@ -89,3 +90,25 @@ team would otherwise re-discuss; never renumber an old one, mark it "superseded 
 **Context:** an untyped backend lets the agent return a model where a schema was expected, pass a string where an enum was agreed, or forget a `-> None`; the author's production backends run the same strict configuration, so a project that passes here passes there.
 **Decision:** `pyproject.toml` enables mypy strict options (`disallow_untyped_defs`, `warn_return_any`, pydantic plugin, ...) for `app/` and `tests/`, the ruff rule groups from production (E, F, B, I, UP, RUF, TID, FAST, TRY, DTZ, PT, SIM, ARG, N, ...), black at 100 columns, and `from __future__ import annotations` as a required import in every file; `poetry run lint` and `poetry run typecheck` must pass before "done", and `verify-changes` runs them when the agent stops.
 **Consequence:** `sqlalchemy.DateTime` and `kink.inject` are banned imports (use `TIMESTAMP` and `app.utils.di.inject`); a `# type: ignore` needs a code and a reason.
+
+## Eventoria decisions
+
+### ADR-018 · Organizer email through a transactional outbox
+**Context:** a public event request must never be lost because an email provider is slow or down, and an email must not be sent for a request whose transaction later rolls back.
+**Decision:** `POST /api/requests` inserts the request and one `email_outbox` row in the same transaction. Delivery runs only after the commit, in its own session: a background task right after the response, plus a periodic sweeper and `poetry run dispatch-outbox` for retries with backoff. A row is claimed with a conditional `UPDATE` so two dispatchers never send it twice. `notification.email` is `QUEUED`, `SENT`, `FAILED` or `NOT_CONFIGURED`, read from the outbox. The `notification` key is in every request response: the `POST` response always has `{email: 'QUEUED'}` (to every caller); in every later response organizers get the current outbox state and everyone else gets `notification: null`, because provider health is internal.
+**Consequence:** the create response never claims an email was sent; the frontend says "queued" after a request, and only the organizer dashboard shows `SENT` / `FAILED` / `NOT_CONFIGURED`.
+
+### ADR-019 · Team accounts are deactivated, never deleted
+**Context:** tasks, notes and status history point at the people who did the work.
+**Decision:** `users` has an `active` flag; there is no delete route. Foreign keys to a user that must stay valid use `ondelete="RESTRICT"` (an exception to the CASCADE / SET NULL rule in `rules/backend-db.md`), and author snapshots (`author_name`) keep history readable. The same exception covers event packages, which are archived and never deleted: `event_requests.package_id` is `RESTRICT`. A nullable reference whose row may outlive its target (`event_requests.client_id`) is `SET NULL` instead. An inactive account gets `401 account_inactive` on every request, because the user is re-read from the database for each token. Login checks the password first and only then `active`, so `account_inactive` never tells a caller without the password that an email has an account.
+**Consequence:** "removing" an employee is `PATCH /api/team/:id {active: false}`; the account can be reactivated.
+
+### ADR-020 · Calendar dates in Europe/Podgorica, timestamps in UTC
+**Context:** an event "on 01.11.2026." is a day in Montenegro, not an instant; converting it through UTC can move it by a day.
+**Decision:** date-only fields (`eventDate`, `preferredMeetingDate`, later task dates) are `YYYY-MM-DD`, stored as SQL `DATE` and never converted; "today" in validation is the current date in Europe/Podgorica, read through an injectable clock so tests can freeze it. Instants (`createdAt`, `updatedAt`, `statusChangedAt`, `seenByOrganizerAt`, and internal columns such as the outbox's `sent_at`) are `TIMESTAMP(timezone=True)` and serialized as UTC with `Z` (ADR-008); the frontend shows them in Europe/Podgorica.
+**Consequence:** a calendar "today" never comes from `date.today()`, a naive `datetime.now()` or `datetime.now(UTC).date()`, only from the clock in Europe/Podgorica; instants that are not calendar dates, such as the JWT `iat` / `exp` in `AuthService`, keep using `datetime.now(UTC)` (ADR-008). Tests cover the day boundary around midnight in Podgorica.
+
+### ADR-021 · Client contacts are created and linked only by organizers
+**Context:** `POST /api/requests` is public and there is no email verification, so the `contactEmail` in a body proves nothing. Matching it to an existing ClientContact would let anyone overwrite a real client's name and phone or attach requests to their timeline; creating a ClientContact from the first request for an email would let anyone claim ("squat") a real client's email first, with their own name and phone.
+**Decision:** a request stores its contact details as its own snapshot (`contactName`, `contactEmail`, `contactPhone`) and never creates, changes or links a ClientContact. Every request arrives unlinked (`clientContactId: null`); an organizer creates a ClientContact from the snapshot or links the request to an existing one (and merges contacts). This applies to signed-in clients too, because an account email is not verified either; an owner's `PATCH` never changes the link. Automatic linking may come only with a verified-email flow, as its own decision. Because nothing depends on whether an email is known, every caller gets the same response. `clientContactId`, `planningColor`, `seenByOrganizerAt` and the `client` summary are organizer-only fields, left out of the response schema for everyone else; `notification` follows ADR-018.
+**Consequence:** the organizer works from an "unlinked requests" queue; the request snapshot, not the ClientContact, is what the organizer answers.

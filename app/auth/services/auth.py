@@ -11,7 +11,7 @@ from app.auth.exceptions.auth import (
     InvalidCredentialsException,
     InvalidTokenException,
 )
-from app.auth.password import hash_password, verify_password
+from app.auth.password import hash_password, verify_dummy_password, verify_password
 from app.auth.repositories.auth import IAuthRepository
 from app.auth.schemas.auth import (
     AuthenticationResponseSchema,
@@ -32,6 +32,8 @@ class IAuthService(Protocol):
     def login(self, data: LoginRequestSchema) -> AuthenticationResponseSchema: ...
 
     def get_current_user(self, token: str) -> CurrentUser: ...
+
+    def get_user_by_email(self, email: str) -> CurrentUser | None: ...
 
 
 @inject(alias=IAuthService)
@@ -55,7 +57,11 @@ class AuthService(IAuthService):
 
     def login(self, data: LoginRequestSchema) -> AuthenticationResponseSchema:
         user = self._auth_repository.get_user_by_email(data.email.lower())
-        if user is None or not verify_password(data.password, user.password_hash):
+        if user is None:
+            # Same bcrypt work as a wrong password: an unknown email must not answer faster.
+            verify_dummy_password(data.password)
+            raise InvalidCredentialsException
+        if not verify_password(data.password, user.password_hash):
             raise InvalidCredentialsException
         return self._authentication_response(user)
 
@@ -64,6 +70,14 @@ class AuthService(IAuthService):
         user = self._auth_repository.get_user_by_id(int(payload.sub))
         if user is None:
             raise InvalidTokenException
+        return self._current_user(user)
+
+    def get_user_by_email(self, email: str) -> CurrentUser | None:
+        """For trusted server-side callers (the seed); never exposed through an endpoint."""
+        user = self._auth_repository.get_user_by_email(email.lower())
+        return None if user is None else self._current_user(user)
+
+    def _current_user(self, user: User) -> CurrentUser:
         return CurrentUser(
             id=user.id, email=user.email, display_name=user.display_name, created_at=user.created_at
         )
