@@ -18,7 +18,8 @@ its mock for it until the backend phase lands, and the section may still change 
 | User `phone`, `active`; `account_inactive` | planned |
 | Rate limits and abuse protection (`register`, `login`, `POST /api/requests`) | planned |
 | Listing (starter example) | implemented; removed when the Eventoria domains replace it |
-| EventPackage, EventRequest, organizer email notification | planned |
+| EventPackage (public catalogue, organizer management, the 9 seeded packages) | implemented |
+| EventRequest, organizer email notification | planned |
 | Organizer workspace: ClientContact, Note, Task, Planning feed, Employee | planned; specified with `/brief` before it is built |
 
 Error codes below are marked the same way.
@@ -38,7 +39,7 @@ Error codes below are marked the same way.
   | Timestamp | ISO 8601 in UTC with `Z` (`2026-10-12T09:30:00Z`) | an instant, assigned by the backend; the UI shows it in Europe/Podgorica | `createdAt`, `updatedAt`, `statusChangedAt`, `seenByOrganizerAt` |
 
   "Today" in every date rule ("after today") is the current date in Europe/Podgorica, not in UTC.
-- **Money:** number in EUR, at most 2 decimals, `≥ 0`.
+- **Money:** number in EUR, at most 2 decimals, `0`–`99 999 999.99`; an amount outside that is `422`.
 - **Enums:** `UPPER_SNAKE_CASE` strings (the starter Listing `category` is the exception: lowercase).
 - **Auth:** `register` and `login` return a JWT. Protected routes require `Authorization: Bearer <token>`.
   The current user, and therefore ownership, always comes from the token, never from the body.
@@ -59,21 +60,25 @@ Error codes below are marked the same way.
 
   Role checks name the roles that are allowed (`role == ORGANIZER`), never the ones that are not
   (`role != CLIENT`), so a new role gets no access by accident.
-- **Users are never deleted** *(planned, ADR-019)*: accounts are deactivated (`active: false`). A foreign key to a
+- **Users are never deleted** (ADR-019): accounts are deactivated (`active: false`, *planned*). A foreign key to a
   user that must stay valid (author, assignee, creator) is `RESTRICT`; `event_requests.client_id` is `SET NULL`,
   so a request keeps its own contact snapshot. Packages are archived, never deleted, so `package_id` is
-  `RESTRICT` too.
-- **Success codes:** `GET`/`PATCH` return `200`. `POST` returns `201` with the created record.
+  `RESTRICT` too. Implemented so far: `event_packages.created_by_id` is `RESTRICT`.
+- **Success codes:** `GET`/`PATCH` return `200`. A `POST` that creates a record returns `201` with it; action
+  routes such as `POST /api/packages/:packageId/archive` return `200`.
   `DELETE` returns `204` with no body.
-- **Pagination:** list endpoints take `page` (default `1`, `≥ 1`) and `size` (default `50`, `1`–`500`)
+- **Pagination:** list endpoints take `page` (default `1`, `1`–`1 000 000`) and `size` (default `50`, `1`–`500`)
   and return `{ "total": number, "items": T[], "pages": number }`, newest first unless stated otherwise.
   A `page` or `size` outside its range is `422 validation_error` with `fieldErrors.page` / `fieldErrors.size`.
 - **Errors:** every error is `{ "detail": string, "code": string, "fieldErrors"?: Record<string, string> }`
   with a snake_case `code`. `401` responses also include `WWW-Authenticate: Bearer`. `fieldErrors` keys are
-  the camelCase name of a body field, or the name of a query or path parameter (today all single words such as
-  `page`, `size`, `search`; the path id is the exception, see below).
-- **Path ids:** a non-integer `:id` is `422 validation_error` on every route that takes one (its `fieldErrors`
-  key is currently the snake_case parameter name, e.g. `listing_id`; tracked in `docs/phase-1-prerequisites.md`).
+  the camelCase name of a body field or of a query or path parameter (`title`, `eventType`, `minPrice`,
+  `packageId`); an item inside a list is `<list>.<index>[.<field>]` (e.g. `includedServices.0.price`); the
+  first error per key wins. A body that is missing, not valid JSON or not a JSON object is `422` with
+  `fieldErrors.body`.
+- **Path ids:** an integer from `1` to `2 147 483 647`; anything else is `422 validation_error`, keyed by the
+  camelCase parameter (`packageId`). The starter listings still use `listing_id` and no range (tracked in
+  `docs/phase-1-prerequisites.md`).
 - **No enumeration:** responses never reveal whether an email belongs to an account or a client, except
   `409 email_already_registered` on `register`, which the sign-up form needs (and which the rate limit below
   throttles). Login answers one `invalid_credentials` for a wrong email and a wrong password, with the same
@@ -89,10 +94,10 @@ Error codes below are marked the same way.
 | Status | Meaning | Implemented codes | Planned codes |
 | --- | --- | --- | --- |
 | 401 | No `Authorization` header (`not_authenticated`); a malformed header or an invalid or expired token (`invalid_token`); wrong email or password (`invalid_credentials`); inactive account | `not_authenticated`, `invalid_token`, `invalid_credentials` | `account_inactive` |
-| 403 | Signed in, but the wrong role, or not the owner of a public record | `not_listing_owner` | `organizer_only`, `client_only`, `role_not_allowed` |
-| 404 | Record does not exist or is not visible to this user; unknown route | `listing_not_found`, `http_error` | `package_not_found`, `request_not_found` |
+| 403 | Signed in, but the wrong role, or not the owner of a public record | `not_listing_owner`, `organizer_only` | `client_only`, `role_not_allowed` |
+| 404 | Record does not exist or is not visible to this user; unknown route | `listing_not_found`, `package_not_found`, `http_error` | `request_not_found` |
 | 405 | Method not allowed on this route | `http_error` | |
-| 409 | Conflict with the current state | `email_already_registered` (with `fieldErrors.email`) | `invalid_status_transition`, `request_not_editable`, `package_not_available` |
+| 409 | Conflict with the current state | `email_already_registered` (with `fieldErrors.email`), `package_title_taken` (with `fieldErrors.title`) | `invalid_status_transition`, `request_not_editable`, `package_not_available` |
 | 422 | Invalid input | `validation_error` (with `fieldErrors`) | |
 | 429 | Too many requests from one client | | `too_many_requests` (with `Retry-After`) |
 | 500 | Unexpected server error; no details are returned | `internal_error` | |
@@ -188,8 +193,8 @@ The password is accepted only on register (8–72 characters) and login (1–72 
 reveal the password rules) and is never returned. Login checks the password before `active`, so
 `account_inactive` is only ever shown to someone who knows the password.
 
-**Relations:** a user has many listings (`ownerId`). *Planned:* a client has many event requests; an
-organizer creates event packages.
+**Relations:** a user has many listings (`ownerId`); an organizer creates event packages (`createdById`).
+*Planned:* a client has many event requests.
 
 **Access rules:** anyone can register, always as a `CLIENT`; there is no public way to become staff or an
 organizer. A user can read only their own profile.
@@ -232,41 +237,55 @@ Code: `app/listings/` (`models/listing.py`, `schemas/listing.py`, `repositories/
 | `PATCH /api/listings/:id` | Owner | any subset of the fields above | `200` listing; `401`, `403 not_listing_owner`, `404`, `422` |
 | `DELETE /api/listings/:id` | Owner | none | `204`; `401`, `403 not_listing_owner`, `404` |
 
-## EventPackage *(planned)*
+## EventPackage
 
-Code: `frontend/src/features/event-packages/` (`types.ts`, `api/event-packages-api.ts`, `api/use-event-packages.ts`).
+Code: backend `app/packages/` (seed: `app/seeds/`); frontend `frontend/src/features/event-packages/` (`types.ts`,
+`api/event-packages-api.ts`, `api/use-event-packages.ts`). Spec: `docs/specs/event-package.md`.
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | id | number | yes | backend-assigned |
-| title | string, 3–80 characters | yes | e.g. "Garden Wedding" |
-| summary | string, 10–200 characters | yes | one sentence for cards |
+| title | string, 3–80 characters after trimming | yes | stored trimmed; unique case-insensitively (`409 package_title_taken`) |
+| summary | string, 10–200 characters after trimming | yes | stored trimmed; one sentence for cards |
 | description | string, up to 5000 characters | no | defaults to empty string; plain text with line breaks |
 | eventType | `EventType` | yes | |
 | priceFrom | money | yes | **read-only**: the sum of `includedServices[].price`, computed by the backend; the price of the package for `minGuests`, shown as "from €X" |
 | minGuests | integer, 1–2000 | yes | |
 | maxGuests | integer, 1–2000 | yes | `≥ minGuests` |
-| includedServices | `IncludedService[]`, 1–20 items | yes | replaces `includedItems`; what the starting price covers, each with its share of it |
-| extras | `PackageExtra[]`, 0–20 items | no | defaults to `[]`; optional paid services on top of the starting price |
-| coverImageUrl | URL or `null` | no | used on cards and the hero of the detail page |
-| galleryImageUrls | URL[], 0–12 items | no | defaults to `[]` |
+| includedServices | `IncludedService[]`, 1–20 items | yes | what the starting price covers, each with its share of it; order kept |
+| extras | `PackageExtra[]`, 0–20 items | no | defaults to `[]`; optional paid services on top of the starting price; order kept |
+| coverImageUrl | https URL (see below), ≤ 500 characters, or `null` | no | used on cards and the hero of the detail page |
+| galleryImageUrls | https URL[] (same rule, each ≤ 500 characters), 0–12 items | no | defaults to `[]`; order kept; errors are keyed `galleryImageUrls.<index>` |
 | status | `PackageStatus` | no | defaults to `DRAFT`; only `PUBLISHED` packages are public |
-| createdById | number | yes | the organizer who created it; backend-assigned |
 | createdAt | timestamp | yes | backend-assigned |
-| updatedAt | timestamp | yes | backend-assigned, changes on every update |
+| updatedAt | timestamp | yes | backend-assigned; changes on every successful PATCH and archive |
 
-`IncludedService`: `{ name: string 2–120, description: string 0–300, price: money }`.
-`PackageExtra`: `{ name: string 2–120, description: string 0–300, price: money, unit: 'PER_EVENT' | 'PER_GUEST' }`;
+**Organizer-only field.** Left out of the response (the key is absent, not `null`) for guests, clients and staff:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| createdById | number | the organizer who created it; backend-assigned from the token |
+
+`IncludedService`: `{ name: string 2–120 after trimming (stored trimmed), description?: string 0–300 (default ""), price: money }`.
+`PackageExtra`: `{ name: string 2–120 after trimming (stored trimmed), description?: string 0–300 (default ""), price: money, unit: 'PER_EVENT' | 'PER_GUEST' }`;
 a `PER_GUEST` extra costs `price × guestCount`.
 
-**Pricing model:** starting price = Σ included service prices (for `minGuests`). Extras are never part of the
-starting price, so nothing is counted twice. Larger guest counts and the final total are quoted by the organizer
-after a request; the website shows prices, it does not take bookings.
-*Changed: `includedItems: string[]` became `includedServices` with prices, `extras` was added, `priceFrom`
-became derived.*
+**https URL:** starts with lowercase `https://`, followed only by the characters `A–Z a–z 0–9 - . _ ~ : / ? # [ ] @ ! $ & * + , ;
+= %`; anything else (spaces, `'`, `(`, `)`, non-ASCII) must be percent-encoded. It is not trimmed; otherwise `422`.
 
-**Relations:** a package is created by one organizer and has many event requests.
-Packages are never deleted in the MVP; they are archived, so existing requests keep their `packageId`.
+`?` and "Required: no" describe request bodies. In responses every field above is always present
+(`coverImageUrl` may be `null`; `description`, `extras` and `galleryImageUrls` are `""` / `[]` when empty).
+
+`id`, `priceFrom` and `createdById` are set by the server; a request body that sends them is not rejected, the
+values are ignored.
+
+**Pricing model:** starting price = Σ included service prices (for `minGuests`). Extras are never part of the
+starting price, so nothing is counted twice. The sum must fit Money (≤ 99 999 999.99), otherwise `422` with
+`fieldErrors.includedServices`. Larger guest counts and the final total are quoted by the organizer after a
+request; the website shows prices, it does not take bookings.
+
+**Relations:** a package is created by one organizer and will have many event requests.
+Packages are never deleted; they are archived, so existing requests keep their `packageId`.
 
 **Status:**
 
@@ -277,33 +296,47 @@ Packages are never deleted in the MVP; they are archived, so existing requests k
 | `ARCHIVED` | withdrawn from the catalog; visible only to organizers; existing requests keep pointing to it, new requests cannot select it |
 
 Organizers can move a package between any of the three statuses (`PATCH {status}`), including
-restoring an archived package to `DRAFT` or `PUBLISHED`. `POST /:id/archive` is a shortcut for archiving.
+restoring an archived package to `DRAFT` or `PUBLISHED`. `POST /:packageId/archive` is a shortcut for archiving;
+archiving an archived package again is a plain `200`.
 
 **Access rules:**
-- Public, clients and staff see only `PUBLISHED` packages. A `DRAFT` or `ARCHIVED` package returns
-  `404 package_not_found` for them.
+- Guests, clients and staff see only `PUBLISHED` packages; a `DRAFT`, `ARCHIVED` or unknown id returns the same
+  `404 package_not_found` body, so hidden ids cannot be probed.
 - Organizers see all packages and can create, edit, change the status of and archive any package
   (the agency shares its catalog, so there is no per-organizer ownership).
-- Visibility is decided by the backend from the authenticated user's role. The frontend mock
-  temporarily takes a `scope: 'public' | 'organizer'` argument instead; it is not a security boundary.
+- Writes check the role before looking the package up: a non-organizer with a valid request gets
+  `403 organizer_only` for every id.
+- Visibility is decided by the backend from the authenticated user's role (the frontend mock's
+  `scope: 'public' | 'organizer'` argument goes away with the integration).
 
 | Route | Auth | Body | Response |
 | --- | --- | --- | --- |
-| `GET /api/packages?search=&eventType=&minPrice=&maxPrice=&guests=&status=&page=&size=` | Public | none | `200 {total, items, pages}`; `422` |
-| `GET /api/packages/:id` | Public | none | `200` package; `404 package_not_found` |
-| `POST /api/packages` | Organizer | `{title, summary, description?, eventType, minGuests, maxGuests, includedServices, extras?, coverImageUrl?, galleryImageUrls?, status?}` | `201` package; `401`, `403 organizer_only`, `422` |
-| `PATCH /api/packages/:id` | Organizer | any subset of the create fields | `200` package; `401`, `403 organizer_only`, `404`, `422` |
-| `POST /api/packages/:id/archive` | Organizer | none | `200` package with `status: ARCHIVED`; `401`, `403 organizer_only`, `404` |
+| `GET /api/packages?search=&eventType=&minPrice=&maxPrice=&guests=&status=&page=&size=` | Public (optional token) | none | `200 {total, items, pages}`; `401 invalid_token` (bad token); `422` |
+| `GET /api/packages/:packageId` | Public (optional token) | none | `200` package; `401 invalid_token`; `404 package_not_found`; `422` |
+| `POST /api/packages` | Organizer | `{title, summary, description?, eventType, minGuests, maxGuests, includedServices, extras?, coverImageUrl?, galleryImageUrls?, status?}` | `201` package; `401`, `403 organizer_only`, `409 package_title_taken`, `422` |
+| `PATCH /api/packages/:packageId` | Organizer | any subset of the create fields | `200` package; `401`, `403 organizer_only`, `404`, `409 package_title_taken`, `422` |
+| `POST /api/packages/:packageId/archive` | Organizer | none | `200` package with `status: ARCHIVED`; `401`, `403 organizer_only`, `404`, `422` |
 
-There is no `DELETE /api/packages/:id`.
+There is no `DELETE /api/packages/:packageId`. Writes answer in the order role (`403`) → lookup (`404`) → rules
+that need the stored package (`422`) → title conflict (`409`).
 
-List query parameters (all optional, combined with AND):
-- `search`: case-insensitive match on `title`
+**PATCH:** a field that is sent replaces the stored value and an omitted field is kept; a sent list replaces the
+whole list (its order is kept); an explicit `null` is `422` for every field except `coverImageUrl`. The update is
+merged with the stored values, so a `maxGuests` below the stored `minGuests` (or the reverse) is `422` with
+`fieldErrors.maxGuests`, as is `maxGuests < minGuests` in a create body.
+
+List query parameters (all optional, combined with AND); each out of range is `422` with its key:
+- `search`: up to 80 characters; case-insensitive match on `title`; `%` and `_` match literally
 - `eventType`: one `EventType`
-- `minPrice`, `maxPrice`: money; inclusive range on `priceFrom`
-- `guests`: integer; packages where `minGuests ≤ guests ≤ maxGuests`
-- `status`: one `PackageStatus`, honored only for organizers; everyone else always gets `PUBLISHED`
-- Sorted by `createdAt`, newest first.
+- `minPrice`, `maxPrice`: money; inclusive range on `priceFrom`; `minPrice > maxPrice` is `422` (`fieldErrors.maxPrice`)
+- `guests`: integer 1–2000; packages where `minGuests ≤ guests ≤ maxGuests`
+- `status`: one `PackageStatus`, validated for every caller, honored only for organizers; everyone else always
+  gets `PUBLISHED`
+- Sorted by `createdAt`, newest first, then `id` descending.
+
+**Seed data (development only):** `poetry run seed` creates the 9 packages of the frontend mock (frontend commit
+`2707a4d`) verbatim: 7 `PUBLISHED`, 1 `DRAFT`, 1 `ARCHIVED`, owned by the dev organizer. A ledger records each one
+once, so running the seed again, renaming or removing a seeded package never creates a duplicate or restores it.
 
 ## EventRequest *(planned)*
 

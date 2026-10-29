@@ -8,7 +8,9 @@ from app.utils.pagination import MAX_PAGE_SIZE, InvalidPaginationError, Paginati
 pytestmark = pytest.mark.unit
 
 
-@pytest.mark.parametrize(("page", "size"), [(0, 10), (-1, 10), (1, 0), (1, -1), (1, 501)])
+@pytest.mark.parametrize(
+    ("page", "size"), [(0, 10), (-1, 10), (1_000_001, 10), (1, 0), (1, -1), (1, 501)]
+)
 def test_pagination_params_outside_bounds_are_refused(page: int, size: int) -> None:
     # Internal callers get the same bounds as the Query parameters: no unbounded page anywhere.
     with pytest.raises(InvalidPaginationError):

@@ -13,6 +13,7 @@ from app.database.session_handler import db_session_handler
 from app.listings.models.listing import ListingCategory
 from app.listings.schemas.listing import ListingCreateRequestSchema
 from app.listings.services.listing import IListingService
+from app.seeds.event_packages import seed_event_packages
 from app.users.models.user import UserRole
 from app.utils.di import get_from_di_container
 from app.utils.pagination import PaginationParams
@@ -72,6 +73,9 @@ def seed() -> None:
         # stderr is still captured wherever the process output is collected (a container's logs):
         # the dev-only guard above is what keeps this off shared machines.
         sys.stderr.write(f"Dev account {email} password (shown once): {password}\n")
+
+    # After the accounts are committed: the packages need the dev organizer as their owner.
+    seed_event_packages(ORGANIZER_EMAIL)
 
 
 @db_session_handler

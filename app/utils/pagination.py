@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
 
 MAX_PAGE_SIZE = 500
+# An upper bound on page too: (page - 1) * size must fit the database integer, or a huge page is a 500 (P14).
+MAX_PAGE = 1_000_000
 
 
 class Page[T](BaseModel):
@@ -25,7 +27,7 @@ class Page[T](BaseModel):
 class InvalidPaginationError(ValueError):
     def __init__(self, page: int, size: int) -> None:
         super().__init__(
-            f"page must be >= 1 and size 1-{MAX_PAGE_SIZE}, got page={page} size={size}"
+            f"page must be 1-{MAX_PAGE} and size 1-{MAX_PAGE_SIZE}, got page={page} size={size}"
         )
 
 
@@ -37,12 +39,12 @@ class PaginationParams:
     size: int
 
     def __post_init__(self) -> None:
-        if self.page < 1 or not 1 <= self.size <= MAX_PAGE_SIZE:
+        if not 1 <= self.page <= MAX_PAGE or not 1 <= self.size <= MAX_PAGE_SIZE:
             raise InvalidPaginationError(self.page, self.size)
 
 
 def get_pagination_params(
-    page: Annotated[int, Query(ge=1, description="Page number")] = 1,
+    page: Annotated[int, Query(ge=1, le=MAX_PAGE, description="Page number")] = 1,
     size: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE, description="Page size")] = 50,
 ) -> PaginationParams:
     return PaginationParams(page=page, size=size)

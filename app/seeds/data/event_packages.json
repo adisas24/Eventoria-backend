@@ -1,0 +1,453 @@
+[
+  {
+    "seedKey": "package:team-retreat-in-durmitor",
+    "mockCreatedAt": "2026-06-02T09:00:00Z",
+    "title": "Team Retreat in Durmitor",
+    "summary": "Three days of workshops and hiking in Žabljak for teams that want to reconnect.",
+    "description": "Mountain lodge accommodation, facilitated strategy workshops in the mornings and guided outdoor activities in the afternoons.",
+    "eventType": "CORPORATE",
+    "minGuests": 15,
+    "maxGuests": 40,
+    "includedServices": [
+      {
+        "name": "Two nights in a mountain lodge",
+        "description": "Rooms for the minimum of 15 guests.",
+        "price": 2600
+      },
+      {
+        "name": "Workshop facilitator",
+        "description": "Two mornings of facilitated sessions.",
+        "price": 1200
+      },
+      {
+        "name": "Guided hike",
+        "description": "A mountain guide for the afternoon.",
+        "price": 400
+      },
+      {
+        "name": "All meals",
+        "description": "Breakfast, lunch and dinner for two days.",
+        "price": 1300
+      }
+    ],
+    "extras": [],
+    "coverImageUrl": "https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&q=80&w=1200",
+    "galleryImageUrls": [],
+    "status": "ARCHIVED"
+  },
+  {
+    "seedKey": "package:rooftop-evening-soiree",
+    "mockCreatedAt": "2026-09-28T17:00:00Z",
+    "title": "Rooftop Evening Soirée",
+    "summary": "Cocktails, a seaside sunset and a long dinner table for any private celebration.",
+    "description": "Engagements, graduations, reunions or just because. An evening on the coast with a signature cocktail bar, a chef-hosted dinner and a DJ after dark.",
+    "eventType": "PRIVATE",
+    "minGuests": 30,
+    "maxGuests": 90,
+    "includedServices": [
+      {
+        "name": "Seaside venue for the evening",
+        "description": "Exclusive use of the terrace.",
+        "price": 900
+      },
+      {
+        "name": "Signature cocktail bar",
+        "description": "Bartender and cocktails for the evening.",
+        "price": 700
+      },
+      {
+        "name": "Chef-hosted dinner",
+        "description": "Dinner for the minimum of 30 guests.",
+        "price": 1200
+      },
+      {
+        "name": "DJ until 1 am",
+        "description": "Music after dinner.",
+        "price": 400
+      }
+    ],
+    "extras": [
+      {
+        "name": "Sparkler send-off",
+        "description": "A sparkler moment to close the night.",
+        "price": 150,
+        "unit": "PER_EVENT"
+      },
+      {
+        "name": "Late-night pizza",
+        "description": "Wood-fired pizza after midnight.",
+        "price": 9,
+        "unit": "PER_GUEST"
+      }
+    ],
+    "coverImageUrl": "https://images.unsplash.com/photo-1530023367847-a683933f4172?auto=format&fit=crop&q=80&w=1200",
+    "galleryImageUrls": [
+      "https://images.unsplash.com/photo-1527529482837-4698179dc6ce?auto=format&fit=crop&q=80&w=1200"
+    ],
+    "status": "PUBLISHED"
+  },
+  {
+    "seedKey": "package:christening-brunch",
+    "mockCreatedAt": "2026-10-05T10:00:00Z",
+    "title": "Christening Brunch",
+    "summary": "A light and joyful brunch after the ceremony, styled in soft blues and greenery.",
+    "description": "After the church ceremony, family and godparents gather for a relaxed brunch. We coordinate with the church, style the tables and prepare small keepsakes for guests.",
+    "eventType": "CHRISTENING",
+    "minGuests": 25,
+    "maxGuests": 70,
+    "includedServices": [
+      {
+        "name": "Coordination with the church",
+        "description": "Timing and logistics with the parish.",
+        "price": 150
+      },
+      {
+        "name": "Brunch buffet and christening cake",
+        "description": "For the minimum of 25 guests.",
+        "price": 700
+      },
+      {
+        "name": "Table styling in soft blue and greenery",
+        "description": "Linen, flowers and place cards.",
+        "price": 250
+      },
+      {
+        "name": "Guest keepsakes",
+        "description": "A small keepsake for every family.",
+        "price": 100
+      }
+    ],
+    "extras": [
+      {
+        "name": "Photographer, two hours",
+        "description": "The ceremony and the brunch.",
+        "price": 300,
+        "unit": "PER_EVENT"
+      }
+    ],
+    "coverImageUrl": "https://images.unsplash.com/photo-1519225421980-715cb0215aed?auto=format&fit=crop&q=80&w=1200",
+    "galleryImageUrls": [
+      "https://images.unsplash.com/photo-1511795409834-ef04bbd61622?auto=format&fit=crop&q=80&w=1200"
+    ],
+    "status": "PUBLISHED"
+  },
+  {
+    "seedKey": "package:executive-summit-gala",
+    "mockCreatedAt": "2026-10-08T07:30:00Z",
+    "title": "Executive Summit & Gala",
+    "summary": "A full-day conference in Budva followed by an evening gala dinner.",
+    "description": "Keynotes, breakout sessions and an elegant gala in one seamless day. We handle the venue, stage and AV, catering, guest registration and the evening programme.",
+    "eventType": "CORPORATE",
+    "minGuests": 80,
+    "maxGuests": 300,
+    "includedServices": [
+      {
+        "name": "Conference hall with stage and AV",
+        "description": "Hall, stage, screens and sound for the full day.",
+        "price": 3500
+      },
+      {
+        "name": "Guest registration and badges",
+        "description": "Registration desk, badges and lists.",
+        "price": 800
+      },
+      {
+        "name": "Coffee breaks and business lunch",
+        "description": "Two coffee breaks and lunch for the minimum of 80 guests.",
+        "price": 3200
+      },
+      {
+        "name": "Gala dinner with live entertainment",
+        "description": "Evening dinner and a live act.",
+        "price": 3700
+      },
+      {
+        "name": "Dedicated event manager",
+        "description": "One manager from planning to the last guest.",
+        "price": 800
+      }
+    ],
+    "extras": [
+      {
+        "name": "Simultaneous interpretation",
+        "description": "Two interpreters with booth and headsets.",
+        "price": 1200,
+        "unit": "PER_EVENT"
+      },
+      {
+        "name": "Branded welcome gifts",
+        "description": "A curated local gift for every guest.",
+        "price": 15,
+        "unit": "PER_GUEST"
+      }
+    ],
+    "coverImageUrl": "https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&q=80&w=1200",
+    "galleryImageUrls": [
+      "https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&q=80&w=1200",
+      "https://images.unsplash.com/photo-1511795409834-ef04bbd61622?auto=format&fit=crop&q=80&w=1200"
+    ],
+    "status": "PUBLISHED"
+  },
+  {
+    "seedKey": "package:golden-anniversary-celebration",
+    "mockCreatedAt": "2026-10-12T13:00:00Z",
+    "title": "Golden Anniversary Celebration",
+    "summary": "Fifty years together, celebrated with family, music and a toast under string lights.",
+    "description": "A warm evening for the whole family: a curated photo story of your years together, a dinner of your favourite dishes and a band that plays the songs you danced to.",
+    "eventType": "ANNIVERSARY",
+    "minGuests": 30,
+    "maxGuests": 80,
+    "includedServices": [
+      {
+        "name": "Restaurant terrace with string lights",
+        "description": "The terrace reserved for your evening.",
+        "price": 600
+      },
+      {
+        "name": "Three-course dinner",
+        "description": "A menu of your favourite dishes for the minimum of 30 guests.",
+        "price": 1050
+      },
+      {
+        "name": "Photo story display",
+        "description": "A printed display of your years together.",
+        "price": 250
+      },
+      {
+        "name": "Live band for three hours",
+        "description": "The songs you danced to.",
+        "price": 500
+      }
+    ],
+    "extras": [
+      {
+        "name": "Vow renewal ceremony setup",
+        "description": "A short ceremony before dinner.",
+        "price": 400,
+        "unit": "PER_EVENT"
+      },
+      {
+        "name": "Photographer",
+        "description": "Three hours of family and couple portraits.",
+        "price": 500,
+        "unit": "PER_EVENT"
+      }
+    ],
+    "coverImageUrl": "https://images.unsplash.com/photo-1527529482837-4698179dc6ce?auto=format&fit=crop&q=80&w=1200",
+    "galleryImageUrls": [
+      "https://images.unsplash.com/photo-1522413452208-996ff3f3e740?auto=format&fit=crop&q=80&w=1200",
+      "https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&q=80&w=1200"
+    ],
+    "status": "PUBLISHED"
+  },
+  {
+    "seedKey": "package:milestone-birthday-dinner",
+    "mockCreatedAt": "2026-10-15T08:45:00Z",
+    "title": "Milestone Birthday Dinner",
+    "summary": "A private chef’s dinner in Kotor Old Town to celebrate the big numbers.",
+    "description": "Turning 30, 40 or 60 deserves more than a reservation. We book a private dining room in Kotor, design a tasting menu with the chef and prepare a surprise toast moment.",
+    "eventType": "BIRTHDAY",
+    "minGuests": 20,
+    "maxGuests": 60,
+    "includedServices": [
+      {
+        "name": "Private dining room in Kotor Old Town",
+        "description": "Exclusive use of the room for the evening.",
+        "price": 400
+      },
+      {
+        "name": "Five-course tasting menu",
+        "description": "Designed with the chef for the minimum of 20 guests.",
+        "price": 1000
+      },
+      {
+        "name": "Custom birthday cake",
+        "description": "A cake designed around the celebrant.",
+        "price": 200
+      },
+      {
+        "name": "Table styling and candles",
+        "description": "Linen, flowers and candlelight.",
+        "price": 200
+      }
+    ],
+    "extras": [
+      {
+        "name": "Wine pairing",
+        "description": "A glass chosen for each course.",
+        "price": 25,
+        "unit": "PER_GUEST"
+      },
+      {
+        "name": "Live pianist",
+        "description": "Two hours of piano during dinner.",
+        "price": 350,
+        "unit": "PER_EVENT"
+      }
+    ],
+    "coverImageUrl": "https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&q=80&w=1200",
+    "galleryImageUrls": [
+      "https://images.unsplash.com/photo-1527529482837-4698179dc6ce?auto=format&fit=crop&q=80&w=1200",
+      "https://images.unsplash.com/photo-1511795409834-ef04bbd61622?auto=format&fit=crop&q=80&w=1200"
+    ],
+    "status": "PUBLISHED"
+  },
+  {
+    "seedKey": "package:intimate-riverside-wedding",
+    "mockCreatedAt": "2026-10-18T11:00:00Z",
+    "title": "Intimate Riverside Wedding",
+    "summary": "A small, heartfelt celebration on the banks of the Crnojević River.",
+    "description": "For couples who want their closest people and nothing in between. A riverside ceremony, a long shared table and a sunset boat ride for the two of you.",
+    "eventType": "WEDDING",
+    "minGuests": 20,
+    "maxGuests": 50,
+    "includedServices": [
+      {
+        "name": "Riverside ceremony setup",
+        "description": "Seating, arch and décor on the banks of the Crnojević River.",
+        "price": 900
+      },
+      {
+        "name": "Long-table dinner with local cuisine",
+        "description": "Seasonal family-style menu for the minimum of 20 guests.",
+        "price": 2100
+      },
+      {
+        "name": "Bridal bouquet and table greenery",
+        "description": "Bouquet, boutonniere and greenery runners.",
+        "price": 500
+      },
+      {
+        "name": "Sunset boat ride for the couple",
+        "description": "A private boat for the two of you before dinner.",
+        "price": 700
+      }
+    ],
+    "extras": [
+      {
+        "name": "Photographer, four hours",
+        "description": "Ceremony, portraits and dinner.",
+        "price": 650,
+        "unit": "PER_EVENT"
+      },
+      {
+        "name": "Live acoustic duo",
+        "description": "Two musicians for the dinner.",
+        "price": 450,
+        "unit": "PER_EVENT"
+      }
+    ],
+    "coverImageUrl": "https://images.unsplash.com/photo-1591604466107-ec97de577aff?auto=format&fit=crop&q=80&w=1200",
+    "galleryImageUrls": [
+      "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&q=80&w=1200",
+      "https://images.unsplash.com/photo-1530023367847-a683933f4172?auto=format&fit=crop&q=80&w=1200"
+    ],
+    "status": "PUBLISHED"
+  },
+  {
+    "seedKey": "package:garden-wedding-at-villa-milocer",
+    "mockCreatedAt": "2026-10-20T09:30:00Z",
+    "title": "Garden Wedding at Villa Miločer",
+    "summary": "An open-air ceremony among olive trees and roses, followed by dinner by the sea.",
+    "description": "Say your vows in the historic gardens of Miločer, with the Adriatic as your backdrop.\n\nWe take care of the ceremony setup, floral design, a four-course seaside dinner and live music until midnight.",
+    "eventType": "WEDDING",
+    "minGuests": 60,
+    "maxGuests": 150,
+    "includedServices": [
+      {
+        "name": "Venue booking and permits",
+        "description": "Garden ceremony site and seaside dinner terrace, with all permits.",
+        "price": 1500
+      },
+      {
+        "name": "Ceremony and reception floral design",
+        "description": "Arch, aisle and table flowers in seasonal roses and olive branches.",
+        "price": 2000
+      },
+      {
+        "name": "Four-course dinner with wine pairing",
+        "description": "Menu and wines for the minimum of 60 guests.",
+        "price": 3400
+      },
+      {
+        "name": "String quartet for the ceremony",
+        "description": "Live music from the processional to the first toast.",
+        "price": 800
+      },
+      {
+        "name": "Day-of coordination by two planners",
+        "description": "Timeline, vendors and guests looked after on the day.",
+        "price": 800
+      }
+    ],
+    "extras": [
+      {
+        "name": "Photography and film",
+        "description": "A photographer and a videographer from getting ready to the first dance.",
+        "price": 1800,
+        "unit": "PER_EVENT"
+      },
+      {
+        "name": "Welcome cocktail hour",
+        "description": "Signature cocktails and canapés after the ceremony.",
+        "price": 18,
+        "unit": "PER_GUEST"
+      },
+      {
+        "name": "Late-night snack bar",
+        "description": "A small savoury buffet after midnight.",
+        "price": 12,
+        "unit": "PER_GUEST"
+      }
+    ],
+    "coverImageUrl": "https://images.unsplash.com/photo-1469371670807-013ccf25f16a?auto=format&fit=crop&q=80&w=1200",
+    "galleryImageUrls": [
+      "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&q=80&w=1200",
+      "https://images.unsplash.com/photo-1519225421980-715cb0215aed?auto=format&fit=crop&q=80&w=1200"
+    ],
+    "status": "PUBLISHED"
+  },
+  {
+    "seedKey": "package:kids-enchanted-forest-party",
+    "mockCreatedAt": "2026-10-26T10:15:00Z",
+    "title": "Kids' Enchanted Forest Party",
+    "summary": "A storybook afternoon in the woods near Podgorica, with games and a woodland cake.",
+    "description": "Treasure hunt, face painting and a picnic in the forest. Parents relax while our hosts keep the little adventurers busy.",
+    "eventType": "BIRTHDAY",
+    "minGuests": 10,
+    "maxGuests": 30,
+    "includedServices": [
+      {
+        "name": "Two party hosts",
+        "description": "Hosts who run the games and look after the children.",
+        "price": 200
+      },
+      {
+        "name": "Treasure hunt and games",
+        "description": "A woodland treasure hunt with small prizes.",
+        "price": 120
+      },
+      {
+        "name": "Picnic lunch",
+        "description": "Lunch for the minimum of 10 children.",
+        "price": 250
+      },
+      {
+        "name": "Woodland-themed cake",
+        "description": "A cake for the birthday child and friends.",
+        "price": 80
+      }
+    ],
+    "extras": [
+      {
+        "name": "Face painting",
+        "description": "One artist for two hours.",
+        "price": 90,
+        "unit": "PER_EVENT"
+      }
+    ],
+    "coverImageUrl": "https://images.unsplash.com/photo-1464347744102-11db6282f854?auto=format&fit=crop&q=80&w=1200",
+    "galleryImageUrls": [],
+    "status": "DRAFT"
+  }
+]

@@ -26,6 +26,7 @@ from app.utils.exceptions import (
     NotFoundException,
     ServerException,
     UnauthenticatedException,
+    UnprocessableException,
 )
 
 logger = logging.getLogger(__name__)
@@ -36,6 +37,7 @@ STATUS_BY_EXCEPTION: dict[type[AppBaseException], int] = {
     UnauthenticatedException: status.HTTP_401_UNAUTHORIZED,
     ForbiddenException: status.HTTP_403_FORBIDDEN,
     ConflictException: status.HTTP_409_CONFLICT,
+    UnprocessableException: status.HTTP_422_UNPROCESSABLE_ENTITY,
     ServerException: status.HTTP_500_INTERNAL_SERVER_ERROR,
 }
 
@@ -93,9 +95,14 @@ def add_exception_handlers(app: FastAPI, settings: Settings) -> None:
         _request: Request, exc: RequestValidationError
     ) -> JSONResponse:
         # loc looks like ("body", "title") or ("query", "search"); the first error per field wins.
+        # Invalid JSON has loc ("body", <character offset>): it is about the body as a whole, so it is
+        # keyed "body" like any error without a field (P16), never by an offset such as "1".
         field_errors: dict[str, str] = {}
         for error in exc.errors():
-            field = ".".join(str(part) for part in error["loc"][1:]) or str(error["loc"][0])
+            if error["type"] == "json_invalid":
+                field = "body"
+            else:
+                field = ".".join(str(part) for part in error["loc"][1:]) or str(error["loc"][0])
             field_errors.setdefault(field, error["msg"])
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

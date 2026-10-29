@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.utils.exceptions import ConflictException, UnauthenticatedException
+from app.utils.exceptions import ConflictException, ForbiddenException, UnauthenticatedException
 
 
 class InvalidCredentialsException(UnauthenticatedException):
@@ -25,3 +25,10 @@ class EmailAlreadyRegisteredException(ConflictException):
         super().__init__(
             message=message, code="email_already_registered", field_errors={"email": message}
         )
+
+
+class OrganizerOnlyException(ForbiddenException):
+    """A route open to one role only: checked in the service, before any record is looked up."""
+
+    def __init__(self) -> None:
+        super().__init__(message="Only organizers can do this", code="organizer_only")

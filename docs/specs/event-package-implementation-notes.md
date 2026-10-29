@@ -65,8 +65,8 @@ validated request, and inside it the order is role (403) → lookup (404) → ru
   `sa.CheckConstraint(..., name=op.f("ck_..."))` and `uq_...` is there, and `downgrade()` drops the child tables before
   `event_packages` (never `pass`). Apply it to a copy of `data/app.db` (row counts, demo user and listings unchanged)
   **and** to a new empty SQLite file (CI's case), then `alembic check`.
-- **Migration order:** Step 1 (roles) → Step 2 packages (`down_revision` = roles) → Step 2 `applied_seeds`
-  (`down_revision` = packages); one head at every step.
+- **Migration order:** Step 1 (roles) → Step 2 (`down_revision` = roles); one head at every step. The packages
+  tables and `applied_seeds` landed in one migration (`ab257655840e`), because they ship in the same commit.
 - `alembic/env.py` stays without the SQLite FK pragma, so batch rebuilds never trip `RESTRICT` or fire `CASCADE`.
 
 ## Repository and service (Step 2)
@@ -86,9 +86,8 @@ validated request, and inside it the order is role (403) → lookup (404) → ru
   password shown once after the commit, never in code or git, refused outside `ENVIRONMENT=dev`).
 - **Ledger model and migration:** `app/seeds/models/applied_seed.py`: `id` PK, `seed_key` String(100) UNIQUE,
   `created_at` `TIMESTAMP(timezone=True)` with `server_default=func.now()`. Written by
-  `app/seeds/repositories/applied_seed.py` (`IAppliedSeedRepository`, `@inject`, `add(seed_key)` + `flush()`). Its own
-  migration, verified like the packages one (read by hand, copy of `data/app.db`, empty database, `alembic check`,
-  `downgrade()` drops `applied_seeds`).
+  `app/seeds/repositories/applied_seed.py` (`IAppliedSeedRepository`, `@inject`, `add(seed_key)` + `flush()`). Created
+  in the same migration as the packages tables, verified the same way.
 - **Transactions:** one `db_session_handler` call per package (package, children and ledger row together). A title
   clash raises `package_title_taken`, caught in the seed loop outside that call: skip, log a warning, no ledger row.
   No `begin_nested` (SAVEPOINTs are unreliable on pysqlite).
