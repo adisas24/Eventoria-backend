@@ -42,8 +42,10 @@ Error codes below are marked the same way.
 - **Enums:** `UPPER_SNAKE_CASE` strings (the starter Listing `category` is the exception: lowercase).
 - **Auth:** `register` and `login` return a JWT. Protected routes require `Authorization: Bearer <token>`.
   The current user, and therefore ownership, always comes from the token, never from the body.
-  A route that also accepts guests treats a missing token as a guest, but an invalid or expired token is
-  `401 invalid_token`, never a silent guest.
+  Only a **missing** `Authorization` header counts as no token. A header that is present but not a well-formed
+  `Bearer <token>` (another scheme such as `Token` or `Basic`, `Bearer` without a token, an empty header), or a
+  Bearer token that is invalid or expired, is `401 invalid_token` on every route that reads the caller: never a
+  silent guest on a route that also accepts guests, and never `not_authenticated` on a protected route.
 - **Access terms.** Access rules below use:
   - **Public**: no token needed
   - **Signed in**: any valid token
@@ -85,7 +87,7 @@ Error codes below are marked the same way.
 
 | Status | Meaning | Implemented codes | Planned codes |
 | --- | --- | --- | --- |
-| 401 | Missing or invalid token, wrong password, inactive account | `not_authenticated`, `invalid_token`, `invalid_credentials` | `account_inactive` |
+| 401 | No `Authorization` header (`not_authenticated`); a malformed header or an invalid or expired token (`invalid_token`); wrong email or password (`invalid_credentials`); inactive account | `not_authenticated`, `invalid_token`, `invalid_credentials` | `account_inactive` |
 | 403 | Signed in, but the wrong role, or not the owner of a public record | `not_listing_owner` | `organizer_only`, `client_only`, `role_not_allowed` |
 | 404 | Record does not exist or is not visible to this user; unknown route | `listing_not_found`, `http_error` | `package_not_found`, `request_not_found` |
 | 405 | Method not allowed on this route | `http_error` | |

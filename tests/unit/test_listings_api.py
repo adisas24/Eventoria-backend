@@ -106,6 +106,18 @@ def test_create_with_invalid_token_is_401(
     listing_service.create.assert_not_called()
 
 
+def test_create_with_malformed_authorization_header_is_401_invalid_token(
+    client: TestClient, listing_service: Mock
+) -> None:
+    # A broken credential must not fall through to "not signed in" (P2).
+    response = client.post("/api/listings", json=VALID_BODY, headers={"Authorization": "Token abc"})
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "invalid_token"
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+    listing_service.create.assert_not_called()
+
+
 def test_create_passes_the_signed_in_user_to_the_service(
     client: TestClient, listing_service: Mock
 ) -> None:

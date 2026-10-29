@@ -80,3 +80,24 @@ def test_me_returns_the_user_behind_the_token(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert response.json()["email"] == "test@example.com"
+
+
+def test_me_without_header_is_401_not_authenticated(client: TestClient, auth_service: Mock) -> None:
+    response = client.get("/api/auth/me")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Authentication required", "code": "not_authenticated"}
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+    auth_service.get_current_user.assert_not_called()
+
+
+@pytest.mark.parametrize("authorization", ["Token abc", "Basic dXNlcjpwYXNz", "Bearer"])
+def test_me_with_malformed_header_is_401_invalid_token(
+    client: TestClient, auth_service: Mock, authorization: str
+) -> None:
+    response = client.get("/api/auth/me", headers={"Authorization": authorization})
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Invalid or expired token", "code": "invalid_token"}
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+    auth_service.get_current_user.assert_not_called()

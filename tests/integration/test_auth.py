@@ -57,3 +57,14 @@ def test_me_with_garbage_token_is_401(client: TestClient) -> None:
 
     assert response.status_code == 401
     assert response.json()["code"] == "invalid_token"
+
+
+def test_valid_token_with_the_wrong_scheme_is_401_invalid_token(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    token = auth_headers["Authorization"].removeprefix("Bearer ")
+
+    response = client.get("/api/auth/me", headers={"Authorization": f"Token {token}"})
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "invalid_token"
