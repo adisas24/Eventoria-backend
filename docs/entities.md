@@ -14,8 +14,8 @@ its mock for it until the backend phase lands, and the section may still change 
 
 | Area | Status |
 | --- | --- |
-| Auth: `register`, `login`, `me`; User `id`, `email`, `displayName`, `createdAt` | implemented |
-| User `phone`, `role`, `active`; `account_inactive` | planned |
+| Auth: `register`, `login`, `me`; User `id`, `email`, `displayName`, `role`, `createdAt` | implemented |
+| User `phone`, `active`; `account_inactive` | planned |
 | Rate limits and abuse protection (`register`, `login`, `POST /api/requests`) | planned |
 | Listing (starter example) | implemented; removed when the Eventoria domains replace it |
 | EventPackage, EventRequest, organizer email notification | planned |
@@ -50,7 +50,8 @@ Error codes below are marked the same way.
   - **Public**: no token needed
   - **Signed in**: any valid token
   - **Owner**: the user whose id is on the record (`ownerId` on a listing; *planned:* `clientId` on a request)
-- **Roles** *(planned)*: every user has one role, `CLIENT`, `STAFF` or `ORGANIZER`, and access rules add:
+- **Roles**: every user has one role, `CLIENT`, `STAFF` or `ORGANIZER`, stored on the user and read from the
+  database on every request (never from the token, so a role change applies at once). Access rules add:
   - **Client**: role `CLIENT`
   - **Staff**: role `STAFF` (Eventoria employees)
   - **Organizer**: role `ORGANIZER`
@@ -114,9 +115,9 @@ Example error:
 
 ## Shared enums
 
-**Role** *(planned)*: `CLIENT` | `STAFF` | `ORGANIZER`
+**Role**: `CLIENT` | `STAFF` | `ORGANIZER` (implemented; a database CHECK allows only these three)
 
-*Added `STAFF` (Eventoria employees). Permissions:*
+*Added `STAFF` (Eventoria employees). Permissions (each row applies once its feature is implemented):*
 
 | Permission | CLIENT | STAFF | ORGANIZER |
 | --- | --- | --- | --- |
@@ -135,9 +136,11 @@ Example error:
 *Changed: STAFF no longer reads requests or changes their status. Staff see only what their assigned work
 needs (client name, event name and D-DAY, package title) — never client email, phone or budget.*
 
-Staff and organizer accounts are never created by `register`: in development by the seed (which refuses to
-run outside `ENVIRONMENT=dev`), elsewhere by an administrator through a provisioning path specified with
-Employee.
+Staff and organizer accounts are never created by `register`. In development, `poetry run seed` (which refuses
+to run outside `ENVIRONMENT=dev`) creates one organizer, `organizer@example.com`, and one staff member,
+`staff@example.com`, each with a random password printed once in the terminal; it never changes an existing
+account, so a client who registered one of those emails first stays a client. Elsewhere an administrator
+provisions team accounts through a path specified with Employee.
 
 **EventType:**
 
@@ -175,7 +178,7 @@ Code: backend `app/auth/`, `app/users/`; frontend `frontend/src/features/auth/` 
 | email | valid email string | yes | unique, stored lowercase |
 | displayName | string, 1–60 characters | yes | *planned:* surrounding whitespace trimmed |
 | phone | string, 6–20 characters, digits, spaces, `+`, `-` | no | *planned*; `null` when not set |
-| role | `Role` | yes | *planned*; backend-assigned; `register` always creates a `CLIENT` |
+| role | `Role` | yes | backend-assigned; `register` always creates a `CLIENT` (a `role` in the body is ignored) |
 | createdAt | timestamp | yes | backend-assigned |
 
 `active` (boolean, *planned*, ADR-019) is stored on every user but returned only in the team views
@@ -188,8 +191,8 @@ reveal the password rules) and is never returned. Login checks the password befo
 **Relations:** a user has many listings (`ownerId`). *Planned:* a client has many event requests; an
 organizer creates event packages.
 
-**Access rules:** anyone can register; a user can read only their own profile. *Planned:* `register` always
-creates a `CLIENT`, and there is no public way to become staff or an organizer in the MVP.
+**Access rules:** anyone can register, always as a `CLIENT`; there is no public way to become staff or an
+organizer. A user can read only their own profile.
 
 | Route | Auth | Body | Response |
 | --- | --- | --- | --- |

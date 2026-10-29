@@ -4,6 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, EmailStr, Field
 
+from app.users.models.user import UserRole
 from app.users.schemas.user import UserResponseSchema
 from app.utils.schemas import CamelCaseModel
 
@@ -31,6 +32,8 @@ class CurrentUser(BaseModel):
     id: int
     email: str
     display_name: str
+    # Read from the database on every request (get_current_user), never from the token.
+    role: UserRole
     created_at: datetime
 
 

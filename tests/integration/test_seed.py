@@ -9,18 +9,25 @@ from fastapi.testclient import TestClient
 
 from app.config.settings import DBSettings, Settings
 from app.listings.services.listing import IListingService
-from app.seed import DEMO_EMAIL, DEMO_LISTINGS, SeedNotAllowedError, seed
+from app.seed import (
+    DEMO_EMAIL,
+    DEMO_LISTINGS,
+    ORGANIZER_EMAIL,
+    STAFF_EMAIL,
+    SeedNotAllowedError,
+    seed,
+)
 from app.utils.di import add_to_di_container, get_from_di_container, remove_from_di_container
 
 
-def printed_password(stderr: str) -> str:
-    lines = [line for line in stderr.splitlines() if "password (shown once)" in line]
+def printed_password(stderr: str, email: str = DEMO_EMAIL) -> str:
+    lines = [line for line in stderr.splitlines() if f"{email} password (shown once)" in line]
     assert len(lines) == 1, stderr
     return lines[0].rsplit(": ", 1)[1]
 
 
-def login(client: TestClient, password: str) -> dict[str, str]:
-    response = client.post("/api/auth/login", json={"email": DEMO_EMAIL, "password": password})
+def login(client: TestClient, password: str, email: str = DEMO_EMAIL) -> dict[str, str]:
+    response = client.post("/api/auth/login", json={"email": email, "password": password})
     assert response.status_code == 200, response.text
     return {"Authorization": f"Bearer {response.json()['token']}"}
 
@@ -106,8 +113,9 @@ def test_seed_never_logs_the_password(
     with caplog.at_level(logging.DEBUG):
         seed()
 
-    password = printed_password(capsys.readouterr().err)
-    assert password not in caplog.text
+    stderr = capsys.readouterr().err
+    for email in (DEMO_EMAIL, ORGANIZER_EMAIL, STAFF_EMAIL):
+        assert printed_password(stderr, email) not in caplog.text
 
 
 def test_seed_rolled_back_prints_no_password(
@@ -144,3 +152,55 @@ def test_seed_outside_dev_is_refused_and_writes_nothing(
     assert capsys.readouterr().err == ""
     assert listings(client) == []
     assert not demo_user_exists(client)
+
+
+TEAM = [(ORGANIZER_EMAIL, "ORGANIZER"), (STAFF_EMAIL, "STAFF")]
+
+
+@pytest.mark.parametrize(("email", "role"), TEAM)
+def test_seed_creates_a_dev_team_account_that_can_sign_in(
+    client: TestClient, capsys: pytest.CaptureFixture[str], email: str, role: str
+) -> None:
+    seed()
+
+    headers = login(client, printed_password(capsys.readouterr().err, email), email)
+    me = client.get("/api/auth/me", headers=headers).json()
+    assert me["role"] == role
+
+
+@pytest.mark.parametrize(("email", "role"), TEAM)
+def test_seed_twice_creates_one_team_account_and_prints_no_password(
+    client: TestClient, capsys: pytest.CaptureFixture[str], email: str, role: str
+) -> None:
+    seed()
+    password = printed_password(capsys.readouterr().err, email)
+
+    seed()
+
+    assert "password" not in capsys.readouterr().err
+    headers = login(client, password, email)  # the first password still works
+    assert client.get("/api/auth/me", headers=headers).json()["role"] == role
+
+
+@pytest.mark.parametrize(("email", "role"), TEAM)
+def test_seed_never_promotes_an_existing_client(
+    client: TestClient,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+    email: str,
+    role: str,
+) -> None:
+    # Someone registered the team email first, as a normal client.
+    response = client.post(
+        "/api/auth/register",
+        json={"email": email, "password": "their-own-password", "displayName": "Ana"},
+    )
+    assert response.status_code == 201
+
+    with caplog.at_level(logging.WARNING):
+        seed()
+
+    assert f"{email} password" not in capsys.readouterr().err
+    assert f"not changed to {role}" in caplog.text
+    headers = login(client, "their-own-password", email)
+    assert client.get("/api/auth/me", headers=headers).json()["role"] == "CLIENT"

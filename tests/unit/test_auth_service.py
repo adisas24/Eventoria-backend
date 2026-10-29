@@ -73,14 +73,16 @@ def test_unknown_email_gives_the_same_error_as_a_wrong_password() -> None:
     assert exc_info.value.code == "invalid_credentials"
 
 
-def test_no_endpoint_calls_get_user_by_email() -> None:
-    # A lookup by email from an endpoint is an account oracle (frequent-mistakes, ADR-021);
-    # only trusted server-side code such as the seed may call it.
+@pytest.mark.parametrize("server_only_method", ["get_user_by_email", "provision_account"])
+def test_no_endpoint_calls_a_server_only_auth_method(server_only_method: str) -> None:
+    # A lookup by email from an endpoint is an account oracle (frequent-mistakes, ADR-021), and
+    # provision_account creates team accounts with any role; only trusted server-side code such as
+    # the seed may call them.
     app_dir = Path(__file__).resolve().parents[2] / "app"
     callers = [
         str(path.relative_to(app_dir))
         for path in sorted(app_dir.glob("*/api/*.py"))
-        if "get_user_by_email" in path.read_text(encoding="utf-8")
+        if server_only_method in path.read_text(encoding="utf-8")
     ]
 
     assert callers == []
