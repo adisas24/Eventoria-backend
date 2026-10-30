@@ -278,6 +278,17 @@ a `PER_GUEST` extra costs `price × guestCount`.
 
 **https URL:** starts with lowercase `https://`, followed only by the characters `A–Z a–z 0–9 - . _ ~ : / ? # [ ] @ ! $ & * + , ;
 = %`; anything else (spaces, `'`, `(`, `)`, non-ASCII) must be percent-encoded. It is not trimmed; otherwise `422`.
+An image field may instead hold exactly a photo this server stored: `/api/package-images/<32 hex>.jpg|png|webp`,
+as returned by the upload route below; nothing else (no `http://`, no other path).
+
+**Uploaded photos.** `POST /api/packages/images` (organizer, `multipart/form-data` with one `file`) stores one JPG,
+PNG or WebP of at most 5 MB (decided from the content) and answers `201 {url}`; `401`, `403 organizer_only`,
+`422` (`fieldErrors.file`). `GET /api/package-images/:name` returns the photo to anyone once a `PUBLISHED`
+package uses it (cover or gallery); any other photo (a draft's, an archived package's, or one not saved yet) is
+`404 image_not_found` for everyone but organizers. Files live in `PACKAGE_IMAGE_DIR` (default
+`./data/package-images`, Git-ignored, separate from the private report attachments); bytes are never stored in
+the database. Removing a photo from a package only removes the reference: files are never deleted, so an
+uploaded but unsaved photo stays on disk (back up the folder with the database).
 
 `?` and "Required: no" describe request bodies. In responses every field above is always present
 (`coverImageUrl` may be `null`; `description`, `extras` and `galleryImageUrls` are `""` / `[]` when empty).

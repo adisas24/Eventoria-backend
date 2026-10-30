@@ -56,6 +56,9 @@ class Settings(DBSettings):
     # Task report attachments (private, never served as static files). Git-ignored; a deployment needs
     # persistent storage shared by every server instance here.
     UPLOAD_DIR: str = "./data/uploads"
+    # Package photos uploaded by organizers; served publicly once a published package uses them, so they
+    # live in their own folder, never next to the private report attachments. Git-ignored.
+    PACKAGE_IMAGE_DIR: str = "./data/package-images"
 
     # NOTE: ALLOWED_ORIGINS='["http://localhost:5173","https://app.example.com"]'
     ALLOWED_ORIGINS: list[str] = ["http://localhost:5173"]

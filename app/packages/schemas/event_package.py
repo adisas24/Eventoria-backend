@@ -15,9 +15,17 @@ ItemDescription = Annotated[str, StringConstraints(max_length=300)]
 # The browser shows these images; only https, so a page never loads mixed or script content.
 # A subset of the RFC 3986 characters, without ' ( ): the value can never break out of an HTML attribute
 # or a CSS url().
+# Or exactly a photo this server stored itself (POST /api/packages/images): a same-origin path with a
+# random hex name, nothing else.
 HttpsUrl = Annotated[
     str,
-    StringConstraints(max_length=500, pattern=r"^https://[A-Za-z0-9._~:/?#\[\]@!$&*+,;=%-]+$"),
+    StringConstraints(
+        max_length=500,
+        pattern=(
+            r"^(https://[A-Za-z0-9._~:/?#\[\]@!$&*+,;=%-]+"
+            r"|/api/package-images/[0-9a-f]{32}\.(jpg|png|webp))$"
+        ),
+    ),
 ]
 Guests = Annotated[int, Field(ge=1, le=2000)]
 
@@ -184,3 +192,7 @@ class EventPackageOrganizerResponseSchema(EventPackageResponseSchema):
     """The organizer view adds who created the package."""
 
     created_by_id: int
+
+
+class PackageImageUploadResponseSchema(CamelCaseResponseModel):
+    url: str

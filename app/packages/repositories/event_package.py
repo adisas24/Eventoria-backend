@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Protocol
 
-from sqlalchemy import select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql import Select
 
@@ -54,6 +54,8 @@ class IEventPackageRepository(Protocol):
     def replace_gallery_images(
         self, package: EventPackage, items: list[PackageGalleryImage]
     ) -> None: ...
+
+    def is_published_image(self, url: str) -> bool: ...
 
     def flush(self) -> None: ...
 
@@ -144,3 +146,17 @@ class EventPackageRepository(IEventPackageRepository):
 
     def flush(self) -> None:
         self._session_factory().flush()
+
+    def is_published_image(self, url: str) -> bool:
+        # The cover or a gallery photo of at least one PUBLISHED package.
+        db = self._session_factory()
+        in_gallery = exists().where(
+            PackageGalleryImage.package_id == EventPackage.id, PackageGalleryImage.url == url
+        )
+        query = select(
+            exists().where(
+                EventPackage.status == PackageStatus.PUBLISHED,
+                or_(EventPackage.cover_image_url == url, in_gallery),
+            )
+        )
+        return bool(db.scalar(query))
