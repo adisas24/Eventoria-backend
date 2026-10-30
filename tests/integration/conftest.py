@@ -22,6 +22,8 @@ from app.listings.models.listing import Listing
 from app.packages.models.event_package import EventPackage
 from app.requests.models.event_request import EventRequest
 from app.seeds.models.applied_seed import AppliedSeed
+from app.tasks.models.task import Task
+from app.tasks.models.task_report import TaskReport
 from app.users.models.user import User, UserRole
 from app.utils.di import add_to_di_container, get_from_di_container
 
@@ -70,6 +72,8 @@ def clean_tables() -> Generator[None]:
     with session_factory() as session:
         # Packages first: their RESTRICT foreign key to users would block deleting a user (ADR-019);
         # the package child rows go with them through ON DELETE CASCADE.
+        session.execute(delete(TaskReport))  # RESTRICT to tasks: reports before tasks
+        session.execute(delete(Task))  # RESTRICT to requests and users
         session.execute(delete(EventRequest))  # its RESTRICT to packages comes first
         session.execute(delete(EventPackage))
         session.execute(delete(AppliedSeed))

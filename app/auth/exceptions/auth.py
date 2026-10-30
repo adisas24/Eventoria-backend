@@ -41,6 +41,13 @@ class ClientOnlyException(ForbiddenException):
         super().__init__(message="Only clients can do this", code="client_only")
 
 
+class StaffOnlyException(ForbiddenException):
+    """A route only staff may use, e.g. writing a report on their own task."""
+
+    def __init__(self) -> None:
+        super().__init__(message="Only staff members can do this", code="staff_only")
+
+
 class RoleNotAllowedException(ForbiddenException):
     """A route some roles may call (clients for their own data, organizers for all), but not this one."""
 

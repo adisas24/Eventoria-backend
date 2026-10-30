@@ -11,19 +11,12 @@ from fastapi.testclient import TestClient
 
 from app.utils.clock import IClock
 from app.utils.di import add_to_di_container, remove_from_di_container
+from tests.utils import FixedClock
 
 pytestmark = pytest.mark.integration
 
 TODAY = date(2026, 6, 1)  # frozen "today" in Europe/Podgorica
 ORGANIZER_ONLY = {"client", "clientContactId", "planningColor", "seenByOrganizerAt"}
-
-
-class FixedClock(IClock):
-    def __init__(self, today: date) -> None:
-        self._today = today
-
-    def today(self) -> date:
-        return self._today
 
 
 @pytest.fixture(autouse=True)

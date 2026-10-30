@@ -21,7 +21,8 @@ its mock for it until the backend phase lands, and the section may still change 
 | EventPackage (public catalogue, organizer management, the 9 seeded packages) | implemented |
 | EventRequest (send, organizer list/detail, status, colour, read) | implemented |
 | EventRequest owner edit (`PATCH /api/requests/:requestId`); organizer email delivery | planned |
-| Organizer workspace: ClientContact, Note, Task, Planning feed, Employee | planned; specified with `/brief` before it is built |
+| Task, TaskReport, Planning feed (organizer assigns, staff work and report) | implemented |
+| Organizer workspace: ClientContact, meeting notes, Employee (team, `active`) | planned; specified with `/brief` before it is built |
 
 Error codes below are marked the same way.
 
@@ -35,7 +36,7 @@ Error codes below are marked the same way.
 
   | Kind | Format | Meaning | Fields |
   | --- | --- | --- | --- |
-  | Calendar date | `YYYY-MM-DD`, no time, no zone | a day **in Europe/Podgorica**; stored as SQL `DATE` and never converted | `eventDate`, `preferredMeetingDate`; later task `date`, `noteDate`; planning `from`/`to` are query parameters in the same format, never stored |
+  | Calendar date | `YYYY-MM-DD`, no time, no zone | a day **in Europe/Podgorica**; stored as SQL `DATE` and never converted | `eventDate`, `preferredMeetingDate`, task `date`; later `noteDate`; planning `from`/`to` are query parameters in the same format, never stored |
   | Local wall time | `HH:mm` | Podgorica local time on a calendar date | task `startTime` |
   | Timestamp | ISO 8601 in UTC with `Z` (`2026-10-12T09:30:00Z`) | an instant, assigned by the backend; the UI shows it in Europe/Podgorica | `createdAt`, `updatedAt`, `statusChangedAt`, `seenByOrganizerAt` |
 
@@ -64,7 +65,8 @@ Error codes below are marked the same way.
 - **Users are never deleted** (ADR-019): accounts are deactivated (`active: false`, *planned*). A foreign key to a
   user that must stay valid (author, assignee, creator) is `RESTRICT`; `event_requests.client_id` is `SET NULL`,
   so a request keeps its own contact snapshot. Packages are archived, never deleted, so `package_id` is
-  `RESTRICT` too. Implemented so far: `event_packages.created_by_id` is `RESTRICT`.
+  `RESTRICT` too. Implemented so far: `event_packages.created_by_id`, `event_requests.package_id`, `tasks.assignee_id`,
+  `tasks.request_id`, `task_reports.author_id` and `task_reports.task_id` (ADR-022) are `RESTRICT`.
 - **Success codes:** `GET`/`PATCH` return `200`. A `POST` that creates a record returns `201` with it; action
   routes such as `POST /api/packages/:packageId/archive` return `200`.
   `DELETE` returns `204` with no body.
@@ -95,18 +97,19 @@ Error codes below are marked the same way.
 | Status | Meaning | Implemented codes | Planned codes |
 | --- | --- | --- | --- |
 | 401 | No `Authorization` header (`not_authenticated`); a malformed header or an invalid or expired token (`invalid_token`); wrong email or password (`invalid_credentials`); inactive account | `not_authenticated`, `invalid_token`, `invalid_credentials` | `account_inactive` |
-| 403 | Signed in, but the wrong role, or not the owner of a public record | `not_listing_owner`, `organizer_only`, `client_only`, `role_not_allowed` | |
-| 404 | Record does not exist or is not visible to this user; unknown route | `listing_not_found`, `package_not_found`, `request_not_found`, `http_error` | |
+| 403 | Signed in, but the wrong role, or not the owner of a public record | `not_listing_owner`, `organizer_only`, `client_only`, `staff_only`, `role_not_allowed` | |
+| 404 | Record does not exist or is not visible to this user; unknown route | `listing_not_found`, `package_not_found`, `request_not_found`, `task_not_found`, `http_error` | |
 | 405 | Method not allowed on this route | `http_error` | |
-| 409 | Conflict with the current state | `email_already_registered` (with `fieldErrors.email`), `package_title_taken` (with `fieldErrors.title`), `invalid_status_transition`, `package_not_available` (with `fieldErrors.packageId`) | `request_not_editable` |
+| 409 | Conflict with the current state | `email_already_registered` (with `fieldErrors.email`), `package_title_taken` (with `fieldErrors.title`), `invalid_status_transition`, `package_not_available` (with `fieldErrors.packageId`), `task_has_reports` | `request_not_editable` |
 | 422 | Invalid input | `validation_error` (with `fieldErrors`) | |
 | 429 | Too many requests from one client | | `too_many_requests` (with `Retry-After`) |
 | 500 | Unexpected server error; no details are returned | `internal_error` | |
 
-A record that exists but is private to someone else (another client's request) is `404`, not `403`, so ids
+A record that exists but is private to someone else (another client's request, another staff member's task) is `404`, not `403`, so ids
 cannot be probed. `403` is for the wrong role, or for a non-owner changing a record everyone can read
-(a listing). `organizer_only` and `client_only` are for routes open to exactly one role; `role_not_allowed`
-is for a route that some roles may call and the caller's role may not (staff on `GET /api/requests`).
+(a listing). `organizer_only`, `client_only` and `staff_only` are for routes open to exactly one role;
+`role_not_allowed` is for a route that some roles may call and the caller's role may not (staff on
+`GET /api/requests`, a client on the planning routes).
 The organizer workspace sections add their codes when they are specified.
 
 Example error:
@@ -135,12 +138,13 @@ Example error:
 | Tasks: create, edit, reassign, move, delete | no | no | yes |
 | Tasks: see | no | own (assigned) only | all |
 | Tasks: update status | no | own only | yes |
-| Task reports (notes on a task) | no | write on own tasks; read own | read all |
+| Task reports (written reports on a task) | no | write and read on tasks currently assigned to them (all reports on the task) | read all |
 | Team: list, add, (de)activate employees | no | no | yes |
 | Create, edit, archive packages; see drafts | no | no | yes |
 
 *Changed: STAFF no longer reads requests or changes their status. Staff see only what their assigned work
-needs (client name, event name and D-DAY, package title) — never client email, phone or budget.*
+needs (on their own tasks and D-DAY markers: client name, event or package name, D-DAY, the request's status and
+planning colour) — never client email, phone, budget or message.*
 
 Staff and organizer accounts are never created by `register`. In development, `poetry run seed` (which refuses
 to run outside `ENVIRONMENT=dev`) creates one organizer, `organizer@example.com`, and one staff member,
@@ -454,6 +458,120 @@ List query parameters (all optional, combined with AND); each out of range is `4
   or `contactEmail`; `%` and `_` match literally
 - Sorted by `createdAt`, newest first, then `id` descending.
 
+## Task and TaskReport
+
+Code: backend `app/tasks/` (`models/task.py`, `models/task_report.py`, `api/task.py`, `api/planning.py`);
+frontend `frontend/src/features/planning/` (`types.ts`, `api/planning-api.ts`, `api/use-planning.ts`).
+
+The organizer plans the work for an event request and assigns each task to a staff member; the staff member
+moves it along and writes reports on it; the organizer reads them.
+
+### Task
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| id | number | yes | backend-assigned |
+| requestId | integer `1`–`2 147 483 647` | yes | an existing request that is not `REJECTED` when the task is created or moved to it (otherwise `422`, `fieldErrors.requestId`); `RESTRICT` |
+| title | string, 2–120 characters after trimming | yes | stored trimmed |
+| description | string, up to 2000 characters | no | defaults to `""`; what needs to be done |
+| date | calendar date `YYYY-MM-DD` | yes | the working day (Europe/Podgorica); may be any day |
+| startTime | `HH:mm` (`00:00`–`23:59`) or `null` | no | local wall time; defaults to `null` |
+| durationHours | number, `0.5`–`24` in half hours | yes | estimated time |
+| assigneeId | integer `1`–`2 147 483 647` | yes | a user with role `STAFF` (otherwise `422`, `fieldErrors.assigneeId`); `RESTRICT` (ADR-019) |
+| status | `TaskStatus` | no | defaults to `TODO` |
+| notes | string, up to 2000 characters | no | defaults to `""` |
+| createdAt, updatedAt | timestamp | yes | backend-assigned; `updatedAt` changes on every edit and status change |
+
+**TaskStatus:** `TODO` (To do) \| `IN_PROGRESS` (In progress) \| `DONE` (Done). Any status may follow any other
+(it is a dropdown, so a mistake can be undone).
+
+Responses also include, read from the request and the assignee at read time (so a colour or date change shows
+on every task):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| assigneeName | string | the staff member's `displayName` |
+| color | `PlanningColor` or `null` | the request's planning colour |
+| clientContactId | `null` | always `null` until ClientContact is built |
+| clientName | string | the request's `contactName` |
+| eventLabel | string | the package title, or "{EventType label} (custom)" for a request without a package |
+| eventDate | calendar date | the request's `eventDate` (D-DAY) |
+| requestStatus | `RequestStatus` | |
+
+Organizers and staff get the same shape: it carries no client email, phone, budget or message.
+
+**When the request is rejected later:** nothing is deleted. Its tasks and reports stay; tasks show
+`requestStatus: REJECTED` on the board and remain editable (the unchanged `requestId` may be sent again), staff
+can still change their status and write reports, and a task with reports still cannot be deleted. The request
+loses its D-DAY marker, leaves `GET /api/planning/options`, and new tasks cannot be created for it or moved to it.
+
+### TaskReport
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| id | number | backend-assigned |
+| taskId | number | the task; `RESTRICT`, so a task with reports is never deleted |
+| title | string | backend-assigned: "Task report: {task title}" (first 120 characters) |
+| body | string, 2–4000 characters after trimming | the only request field; stored trimmed |
+| authorId | number | the staff member who wrote it, from the token, never the body (a body value is ignored) |
+| authorName | string | the author's `displayName` |
+| createdAt | timestamp | backend-assigned |
+
+Reports cannot be edited or deleted in the MVP.
+
+### Access rules
+
+| Caller | create, edit, delete a task | read a task, its reports; change its status | write a report | planning feed | planning options |
+| --- | --- | --- | --- | --- | --- |
+| Guest | `401` | `401` | `401` | `401` | `401` |
+| Client | `403 organizer_only` | `403 role_not_allowed` | `403 staff_only` | `403 role_not_allowed` | `403 organizer_only` |
+| Staff | `403 organizer_only` | own (assigned) tasks; anyone else's: `404` | own tasks; anyone else's: `404` | own tasks | `403 organizer_only` |
+| Organizer | yes | every task | `403 staff_only` | everything | yes |
+
+- For a staff member, another worker's task does not exist: every route answers `404 task_not_found`, the same as
+  for an unknown id.
+- Role checks come before the lookup: a caller with a valid request and the wrong role gets the same `403` for
+  every id.
+- Order of answers: no or bad token (`401`), request validation (`422`), role (`403`), lookup (`404`), rules on
+  stored data (`422`), then `409`.
+- Reassigning a task moves it, with all its reports, to the new assignee; the previous one no longer sees it.
+
+### Routes
+
+`:taskId` is an integer from `1` to `2 147 483 647` (`fieldErrors.taskId`).
+
+| Route | Auth | Body | Response |
+| --- | --- | --- | --- |
+| `POST /api/tasks` | Organizer | `{requestId, title, description?, date, startTime?, durationHours, assigneeId, status?, notes?}` | `201` task; `401`, `403 organizer_only`, `422` |
+| `GET /api/tasks/:taskId` | Organizer or assignee | none | `200` task; `401`, `403 role_not_allowed`, `404 task_not_found`, `422` |
+| `PATCH /api/tasks/:taskId` | Organizer | any subset of the create fields; an explicit `null` is `422` except `startTime` (clears it) | `200` task; `401`, `403 organizer_only`, `404`, `422` |
+| `DELETE /api/tasks/:taskId` | Organizer | none | `204`; `401`, `403 organizer_only`, `404`, `409 task_has_reports` (the task has reports and is kept), `422` |
+| `PATCH /api/tasks/:taskId/status` | Organizer or assignee | `{status}` | `200` task; `401`, `403 role_not_allowed`, `404`, `422` |
+| `GET /api/tasks/:taskId/reports` | Organizer or assignee | none | `200` `TaskReport[]`, newest first (not paginated: a task has few reports); `401`, `403 role_not_allowed`, `404`, `422` |
+| `POST /api/tasks/:taskId/reports` | Assignee (staff) | `{body}` | `201` report; `401`, `403 staff_only`, `404`, `422` |
+| `GET /api/planning?from=&to=` | Organizer or staff | none | `200 {tasks, markers}`; `401`, `403 role_not_allowed`, `422` |
+| `GET /api/planning/options` | Organizer | none | `200 {requests, employees}`; `401`, `403 organizer_only` |
+
+### Planning feed
+
+`GET /api/planning?from=&to=`: `from` and `to` are calendar dates, both required and inclusive; `to` before
+`from`, or a range longer than 42 days (both ends counted), is `422` with `fieldErrors.to`.
+
+- `tasks`: tasks whose `date` is in the range, ordered by `date`, then `startTime` (tasks without a time last),
+  then `id`. Staff get only their own.
+- `markers`: derived from requests, never stored: `{key, kind, requestId, date, title, clientName, color, tentative}`.
+  - `D_DAY` (`key` `dday-{requestId}`) on the `eventDate` of each request that is not `REJECTED`:
+    "D-DAY — {eventLabel}", `tentative` until the request is `ACCEPTED`.
+  - `MEETING` (`key` `meeting-{requestId}`) on the `preferredMeetingDate` of each request that is not `REJECTED`:
+    "First meeting (preferred) — {eventLabel}", always `tentative`; organizers only.
+  - Ordered by `requestId`, a request's `D_DAY` before its `MEETING`; the board places them by `date`.
+  - Staff get only the `D_DAY` markers of requests they have at least one task for.
+
+`GET /api/planning/options` (organizer): what the task form can link to, not paginated (MVP):
+`requests`: `{id, label, clientName, color, eventDate}[]` for every request that is not `REJECTED`, by `eventDate`
+then `id` (`label` is the `eventLabel`); `employees`: `{id, name}[]` for every `STAFF` user, by name then `id`
+(`name` is the `displayName`; the `active` flag is planned with Employee).
+
 ## Frontend status display
 
 Every `RequestStatus` maps to a token pair in `frontend/src/index.css` and an icon. The full table
@@ -487,7 +605,8 @@ pagination and constraints, as for EventRequest) before it is built. All of it i
 stated. Server-side role checks are required; the frontend guards are only a convenience.
 
 **Request colour and read state** are implemented with EventRequest (`PATCH /api/requests/:requestId/color`,
-`POST /api/requests/:requestId/seen`).
+`POST /api/requests/:requestId/seen`); tasks, task reports and the planning feed are implemented (see Task
+and TaskReport).
 
 **PlanningColor:** `CHAMPAGNE` | `SAGE` | `SKY` | `ROSE` | `LAVENDER` | `SAND` (fixed palette, contrast-checked).
 
@@ -508,53 +627,11 @@ contacts.
 Routes: `GET /api/clients?search=` (with `requestCount`, `nextEventDate`, `noteCount`), `GET /api/clients/:id`
 (with `requests` and `notes`, newest first), `PATCH /api/clients/:id/preferences`.
 
-### Note (meeting notes and task reports, one model)
+### Meeting notes
 
-| Field | Type | Notes |
-| --- | --- | --- |
-| id | number | backend-assigned |
-| clientContactId | number or `null` | the client the note belongs to; required for `MEETING` notes; for a `TASK_REPORT` it is the request's ClientContact, `null` while the request is unlinked (ADR-021) and filled in when an organizer links it |
-| requestId | number or `null` | related event |
-| taskId | number or `null` | set for task reports; `null` again if the task is deleted |
-| kind | `MEETING` \| `TASK_REPORT` | |
-| title | string 2–120 | reports: "Task report: {task title}" |
-| body | string 2–4000 | |
-| noteDate | calendar date | meeting date / report day |
-| authorId, authorName | number, string | from the token; `authorId` is `RESTRICT` (ADR-019) |
-| createdAt | timestamp | backend-assigned |
-
-`POST /api/notes` (organizer, `MEETING`) · `POST /api/tasks/:id/reports` (assigned STAFF only, `TASK_REPORT`) ·
-`GET /api/tasks/:id/reports` (organizer or assignee). A report appears in the task history and, once its
-request is linked to a ClientContact, on that client's timeline, from the same record.
-
-### Task
-
-| Field | Type | Notes |
-| --- | --- | --- |
-| id | number | backend-assigned |
-| requestId | number | not a rejected request |
-| title | string 2–120 | |
-| description, notes | string ≤ 2000 | |
-| date | calendar date | |
-| startTime | `HH:mm` or `null` | |
-| durationHours | 0.5–24, half hours | |
-| assigneeId | number | an active STAFF employee; `RESTRICT` (ADR-019) |
-| status | `TODO` \| `IN_PROGRESS` \| `DONE` | |
-| createdAt, updatedAt | timestamp | |
-
-Responses also include, derived from the request at read time: `color`, `clientContactId` (or `null`), `clientName`,
-`eventLabel`, `eventDate`, `requestStatus`, `assigneeName` (so a colour change shows on every task).
-Staff get a separate response schema without client contact details or organizer-only fields.
-Routes: `POST /api/tasks`, `PATCH /api/tasks/:id`, `DELETE /api/tasks/:id` (organizer);
-`PATCH /api/tasks/:id/status` (organizer or assignee).
-
-### Planning feed
-
-`GET /api/planning?from=&to=` → `{ tasks, markers }`. Markers are **derived, never stored**:
-`D_DAY` on each non-rejected request's `eventDate` ("D-DAY — {package or event}", `tentative` until
-`ACCEPTED`) and `MEETING` on `preferredMeetingDate` (always tentative; organizer only). Staff receive only
-their tasks and the D-DAYs of those events. `GET /api/planning/options` (organizer): requests and active
-employees for the task form. Dates are calendar dates in Europe/Podgorica.
+Organizer notes on a client (`MEETING`), with `clientContactId`, `requestId`, `title` (2–120), `body`
+(2–4000), `noteDate` and the author from the token; `POST /api/notes`. Specified with ClientContact. Task
+reports are their own implemented table (see Task and TaskReport) and join the client timeline then.
 
 ### Employee (team)
 
