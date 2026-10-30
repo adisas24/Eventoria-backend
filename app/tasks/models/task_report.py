@@ -9,6 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database.base import Base
 
 if TYPE_CHECKING:
+    from app.tasks.models.task_report_attachment import TaskReportAttachment
     from app.users.models.user import User
 
 
@@ -33,3 +34,7 @@ class TaskReport(Base):
     )
 
     author: Mapped[User] = relationship("User")
+    # Read-only from the report's side; attachments are added through their own repository.
+    attachments: Mapped[list[TaskReportAttachment]] = relationship(
+        "TaskReportAttachment", order_by="TaskReportAttachment.id", viewonly=True
+    )

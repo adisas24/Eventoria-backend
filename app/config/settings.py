@@ -53,6 +53,10 @@ class Settings(DBSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     ALGORITHM: str = "HS256"
 
+    # Task report attachments (private, never served as static files). Git-ignored; a deployment needs
+    # persistent storage shared by every server instance here.
+    UPLOAD_DIR: str = "./data/uploads"
+
     # NOTE: ALLOWED_ORIGINS='["http://localhost:5173","https://app.example.com"]'
     ALLOWED_ORIGINS: list[str] = ["http://localhost:5173"]
 

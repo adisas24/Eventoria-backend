@@ -83,7 +83,7 @@ class TaskRepository(ITaskRepository):
         query = (
             select(TaskReport)
             .where(TaskReport.task_id == task_id)
-            .options(selectinload(TaskReport.author))
+            .options(selectinload(TaskReport.author), selectinload(TaskReport.attachments))
             .order_by(TaskReport.created_at.desc(), TaskReport.id.desc())
         )
         return list(db.scalars(query))
@@ -92,5 +92,5 @@ class TaskRepository(ITaskRepository):
         db = self._session_factory()
         db.add(report)
         db.flush()
-        db.refresh(report, ["created_at", "author"])
+        db.refresh(report, ["created_at", "author", "attachments"])
         return report

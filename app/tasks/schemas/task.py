@@ -108,6 +108,16 @@ class TaskResponseSchema(CamelCaseResponseModel):
     updated_at: UtcDatetime
 
 
+class TaskReportAttachmentResponseSchema(CamelCaseResponseModel):
+    """Metadata only: the file is downloaded through the authenticated attachment route."""
+
+    id: int
+    original_name: str
+    content_type: str
+    size_bytes: int
+    created_at: UtcDatetime
+
+
 class TaskReportResponseSchema(CamelCaseResponseModel):
     id: int
     task_id: int
@@ -116,6 +126,7 @@ class TaskReportResponseSchema(CamelCaseResponseModel):
     author_id: int
     author_name: str
     created_at: UtcDatetime
+    attachments: list[TaskReportAttachmentResponseSchema]
 
 
 class PlanningMarkerSchema(CamelCaseResponseModel):

@@ -19,6 +19,23 @@ class TaskHasReportsException(ConflictException):
         )
 
 
+class ReportNotFoundException(NotFoundException):
+    def __init__(self) -> None:
+        super().__init__(message="Report not found", code="report_not_found")
+
+
+class AttachmentNotFoundException(NotFoundException):
+    def __init__(self) -> None:
+        super().__init__(message="Attachment not found", code="attachment_not_found")
+
+
+class TooManyAttachmentsException(ConflictException):
+    def __init__(self, limit: int) -> None:
+        super().__init__(
+            message=f"A report can have at most {limit} attachments", code="too_many_attachments"
+        )
+
+
 class TaskRuleException(UnprocessableException):
     """A rule that needs stored data (the request, the assignee) or several inputs, keyed by field."""
 

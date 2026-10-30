@@ -24,6 +24,7 @@ from app.tasks.repositories.task import ITaskRepository
 from app.tasks.schemas.task import (
     EVENT_TYPE_LABELS,
     TaskCreateRequestSchema,
+    TaskReportAttachmentResponseSchema,
     TaskReportCreateRequestSchema,
     TaskReportResponseSchema,
     TaskResponseSchema,
@@ -117,6 +118,10 @@ def _report_view(report: TaskReport) -> TaskReportResponseSchema:
         author_id=report.author_id,
         author_name=report.author.display_name,
         created_at=report.created_at,
+        attachments=[
+            TaskReportAttachmentResponseSchema.model_validate(attachment)
+            for attachment in report.attachments
+        ],
     )
 
 

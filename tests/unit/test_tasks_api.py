@@ -58,6 +58,7 @@ REPORT = TaskReportResponseSchema.model_validate(
         "author_id": 3,
         "author_name": "stefan",
         "created_at": STAMP,
+        "attachments": [],
     }
 )
 VALID_BODY = {

@@ -66,7 +66,8 @@ Error codes below are marked the same way.
   user that must stay valid (author, assignee, creator) is `RESTRICT`; `event_requests.client_id` is `SET NULL`,
   so a request keeps its own contact snapshot. Packages are archived, never deleted, so `package_id` is
   `RESTRICT` too. Implemented so far: `event_packages.created_by_id`, `event_requests.package_id`, `tasks.assignee_id`,
-  `tasks.request_id`, `task_reports.author_id` and `task_reports.task_id` (ADR-022) are `RESTRICT`.
+  `tasks.request_id`, `task_reports.author_id` and `task_reports.task_id` (ADR-022) and every
+  `task_report_attachments` key are `RESTRICT`.
 - **Success codes:** `GET`/`PATCH` return `200`. A `POST` that creates a record returns `201` with it; action
   routes such as `POST /api/packages/:packageId/archive` return `200`.
   `DELETE` returns `204` with no body.
@@ -98,9 +99,9 @@ Error codes below are marked the same way.
 | --- | --- | --- | --- |
 | 401 | No `Authorization` header (`not_authenticated`); a malformed header or an invalid or expired token (`invalid_token`); wrong email or password (`invalid_credentials`); inactive account | `not_authenticated`, `invalid_token`, `invalid_credentials` | `account_inactive` |
 | 403 | Signed in, but the wrong role, or not the owner of a public record | `not_listing_owner`, `organizer_only`, `client_only`, `staff_only`, `role_not_allowed` | |
-| 404 | Record does not exist or is not visible to this user; unknown route | `listing_not_found`, `package_not_found`, `request_not_found`, `task_not_found`, `http_error` | |
+| 404 | Record does not exist or is not visible to this user; unknown route | `listing_not_found`, `package_not_found`, `request_not_found`, `task_not_found`, `report_not_found`, `attachment_not_found`, `http_error` | |
 | 405 | Method not allowed on this route | `http_error` | |
-| 409 | Conflict with the current state | `email_already_registered` (with `fieldErrors.email`), `package_title_taken` (with `fieldErrors.title`), `invalid_status_transition`, `package_not_available` (with `fieldErrors.packageId`), `task_has_reports` | `request_not_editable` |
+| 409 | Conflict with the current state | `email_already_registered` (with `fieldErrors.email`), `package_title_taken` (with `fieldErrors.title`), `invalid_status_transition`, `package_not_available` (with `fieldErrors.packageId`), `task_has_reports`, `too_many_attachments` | `request_not_editable` |
 | 422 | Invalid input | `validation_error` (with `fieldErrors`) | |
 | 429 | Too many requests from one client | | `too_many_requests` (with `Retry-After`) |
 | 500 | Unexpected server error; no details are returned | `internal_error` | |
@@ -516,8 +517,16 @@ loses its D-DAY marker, leaves `GET /api/planning/options`, and new tasks cannot
 | authorId | number | the staff member who wrote it, from the token, never the body (a body value is ignored) |
 | authorName | string | the author's `displayName` |
 | createdAt | timestamp | backend-assigned |
+| attachments | `ReportAttachment[]` | the report's files, oldest first; `[]` for a text-only report |
 
-Reports cannot be edited or deleted in the MVP.
+`ReportAttachment`: `{ id, originalName, contentType, sizeBytes, createdAt }`, metadata only. The file is private:
+it is downloaded only through the authenticated route below, never through a public URL. Up to 5 per report;
+each one JPG, PNG, WebP, PDF or DOCX (decided from the file's content, not its name; macro-enabled Word files are
+refused), 1 byte to 10 MB. `originalName` is the uploader's file name without any folder, for display only; the
+server stores the bytes outside the database under its own random name (`UPLOAD_DIR`, default
+`./data/uploads`, Git-ignored; a deployment needs persistent storage there).
+
+Reports and their attachments cannot be edited or deleted in the MVP.
 
 ### Access rules
 
@@ -549,6 +558,8 @@ Reports cannot be edited or deleted in the MVP.
 | `PATCH /api/tasks/:taskId/status` | Organizer or assignee | `{status}` | `200` task; `401`, `403 role_not_allowed`, `404`, `422` |
 | `GET /api/tasks/:taskId/reports` | Organizer or assignee | none | `200` `TaskReport[]`, newest first (not paginated: a task has few reports); `401`, `403 role_not_allowed`, `404`, `422` |
 | `POST /api/tasks/:taskId/reports` | Assignee (staff) | `{body}` | `201` report; `401`, `403 staff_only`, `404`, `422` |
+| `POST /api/tasks/:taskId/reports/:reportId/attachments` | Assignee (staff) | `multipart/form-data` with one `file` | `201` `ReportAttachment`; `401`, `403 staff_only`, `404 task_not_found` / `report_not_found`, `409 too_many_attachments`, `422` (`fieldErrors.file`: type, empty or over 10 MB) |
+| `GET /api/tasks/:taskId/reports/:reportId/attachments/:attachmentId` | Organizer or assignee | none | `200` the file (`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`); `401`, `403 role_not_allowed`, `404 task_not_found` / `attachment_not_found`, `422` |
 | `GET /api/planning?from=&to=` | Organizer or staff | none | `200 {tasks, markers}`; `401`, `403 role_not_allowed`, `422` |
 | `GET /api/planning/options` | Organizer | none | `200 {requests, employees}`; `401`, `403 organizer_only` |
 
