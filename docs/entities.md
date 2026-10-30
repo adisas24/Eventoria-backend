@@ -19,7 +19,8 @@ its mock for it until the backend phase lands, and the section may still change 
 | Rate limits and abuse protection (`register`, `login`, `POST /api/requests`) | planned |
 | Listing (starter example) | implemented; removed when the Eventoria domains replace it |
 | EventPackage (public catalogue, organizer management, the 9 seeded packages) | implemented |
-| EventRequest, organizer email notification | planned |
+| EventRequest (send, organizer list/detail, status, colour, read) | implemented |
+| EventRequest owner edit (`PATCH /api/requests/:requestId`); organizer email delivery | planned |
 | Organizer workspace: ClientContact, Note, Task, Planning feed, Employee | planned; specified with `/brief` before it is built |
 
 Error codes below are marked the same way.
@@ -50,7 +51,7 @@ Error codes below are marked the same way.
 - **Access terms.** Access rules below use:
   - **Public**: no token needed
   - **Signed in**: any valid token
-  - **Owner**: the user whose id is on the record (`ownerId` on a listing; *planned:* `clientId` on a request)
+  - **Owner**: the user whose id is on the record (`ownerId` on a listing, `clientId` on a request)
 - **Roles**: every user has one role, `CLIENT`, `STAFF` or `ORGANIZER`, stored on the user and read from the
   database on every request (never from the token, so a role change applies at once). Access rules add:
   - **Client**: role `CLIENT`
@@ -94,10 +95,10 @@ Error codes below are marked the same way.
 | Status | Meaning | Implemented codes | Planned codes |
 | --- | --- | --- | --- |
 | 401 | No `Authorization` header (`not_authenticated`); a malformed header or an invalid or expired token (`invalid_token`); wrong email or password (`invalid_credentials`); inactive account | `not_authenticated`, `invalid_token`, `invalid_credentials` | `account_inactive` |
-| 403 | Signed in, but the wrong role, or not the owner of a public record | `not_listing_owner`, `organizer_only` | `client_only`, `role_not_allowed` |
-| 404 | Record does not exist or is not visible to this user; unknown route | `listing_not_found`, `package_not_found`, `http_error` | `request_not_found` |
+| 403 | Signed in, but the wrong role, or not the owner of a public record | `not_listing_owner`, `organizer_only`, `client_only`, `role_not_allowed` | |
+| 404 | Record does not exist or is not visible to this user; unknown route | `listing_not_found`, `package_not_found`, `request_not_found`, `http_error` | |
 | 405 | Method not allowed on this route | `http_error` | |
-| 409 | Conflict with the current state | `email_already_registered` (with `fieldErrors.email`), `package_title_taken` (with `fieldErrors.title`) | `invalid_status_transition`, `request_not_editable`, `package_not_available` |
+| 409 | Conflict with the current state | `email_already_registered` (with `fieldErrors.email`), `package_title_taken` (with `fieldErrors.title`), `invalid_status_transition`, `package_not_available` (with `fieldErrors.packageId`) | `request_not_editable` |
 | 422 | Invalid input | `validation_error` (with `fieldErrors`) | |
 | 429 | Too many requests from one client | | `too_many_requests` (with `Retry-After`) |
 | 500 | Unexpected server error; no details are returned | `internal_error` | |
@@ -112,9 +113,9 @@ Example error:
 
 ```json
 {
-  "detail": "Guest count must be between 50 and 150 for this package.",
+  "detail": "Validation failed",
   "code": "validation_error",
-  "fieldErrors": { "guestCount": "Must be between 50 and 150" }
+  "fieldErrors": { "guestCount": "This package is designed for 50-150 guests" }
 }
 ```
 
@@ -170,7 +171,7 @@ provisions team accounts through a path specified with Employee.
 | `ACCEPTED` | Accepted | the agency takes the event (final) |
 | `REJECTED` | Rejected | the agency cannot take the event (final) |
 
-**NotificationStatus** *(planned)*: `QUEUED` | `SENT` | `FAILED` | `NOT_CONFIGURED` (see Organizer email notification)
+**NotificationStatus**: `NOT_CONFIGURED` (implemented, the MVP value); *planned:* `QUEUED` | `SENT` | `FAILED` (see Organizer email notification)
 
 ## User
 
@@ -193,8 +194,8 @@ The password is accepted only on register (8–72 characters) and login (1–72 
 reveal the password rules) and is never returned. Login checks the password before `active`, so
 `account_inactive` is only ever shown to someone who knows the password.
 
-**Relations:** a user has many listings (`ownerId`); an organizer creates event packages (`createdById`).
-*Planned:* a client has many event requests.
+**Relations:** a user has many listings (`ownerId`); an organizer creates event packages (`createdById`); a client
+has many event requests (`clientId`).
 
 **Access rules:** anyone can register, always as a `CLIENT`; there is no public way to become staff or an
 organizer. A user can read only their own profile.
@@ -338,64 +339,64 @@ List query parameters (all optional, combined with AND); each out of range is `4
 `2707a4d`) verbatim: 7 `PUBLISHED`, 1 `DRAFT`, 1 `ARCHIVED`, owned by the dev organizer. A ledger records each one
 once, so running the seed again, renaming or removing a seeded package never creates a duplicate or restores it.
 
-## EventRequest *(planned)*
+## EventRequest
 
-Code: `frontend/src/features/event-requests/` (`types.ts`, `api/event-requests-api.ts`, `api/use-event-requests.ts`).
+Code: backend `app/requests/`; frontend `frontend/src/features/event-requests/` (`types.ts`,
+`api/event-requests-api.ts`, `api/use-event-requests.ts`).
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | id | number | yes | backend-assigned |
-| clientId | number or `null` | yes | the signed-in client who sent it (from the token), or `null` for a guest request |
-| packageId | number or `null` | no | `null` means a custom event without a package; on create the package must be `PUBLISHED` (otherwise `409 package_not_available`); stays valid if the package is archived later |
-| eventType | `EventType` | yes | must match the package's `eventType` when `packageId` is set |
+| clientId | number or `null` | yes | the signed-in client who sent it (from the token, never the body), or `null` for a guest request |
+| packageId | integer `1`–`2 147 483 647`, or `null` | no | `null` means a custom event without a package; on create a `DRAFT` or unknown package is `404 package_not_found` and an `ARCHIVED` one `409 package_not_available`; stays valid if the package is archived later |
+| eventType | `EventType` | yes | must match the package's `eventType` when `packageId` is set (otherwise `422`, `fieldErrors.eventType`) |
 | eventDate | calendar date `YYYY-MM-DD` | yes | must be after today (Europe/Podgorica) |
-| preferredMeetingDate | calendar date `YYYY-MM-DD` | yes | the client's preferred day for the first consultation; after today (Europe/Podgorica) and before `eventDate`. A preference only: nothing is booked, the organizer confirms the appointment. *Added.* |
-| guestCount | integer, 1–2000 | yes | within the package's `minGuests`–`maxGuests` when `packageId` is set |
-| location | string, 2–120 characters | yes | city or venue |
-| budget | money or `null` | no | the client's estimated budget |
-| contactName | string, 1–60 characters | yes | part of the request's contact snapshot; defaults to the user's `displayName` in the form |
+| preferredMeetingDate | calendar date `YYYY-MM-DD` | yes | the client's preferred day for the first consultation; after today (Europe/Podgorica) and before `eventDate`. A preference only: nothing is booked, the organizer confirms the appointment |
+| guestCount | integer, 1–2000 | yes | within the package's `minGuests`–`maxGuests` when `packageId` is set (otherwise `422`, `fieldErrors.guestCount`) |
+| location | string, 2–120 characters after trimming | yes | city or venue |
+| budget | money, at most 10 000 000, or `null` | no | the client's estimated budget |
+| contactName | string, 1–60 characters after trimming | yes | part of the request's contact snapshot; defaults to the user's `displayName` in the form |
 | contactEmail | valid email string | yes | part of the snapshot; stored lowercase; defaults to the user's `email` in the form |
-| contactPhone | string, 6–20 characters | yes | part of the snapshot; digits, spaces, `+`, `-` |
-| message | string, up to 2000 characters | no | defaults to empty string; the client's wishes |
+| contactPhone | string, 6–20 characters: digits, spaces, `+`, `-` | yes | part of the snapshot; trimmed |
+| message | string, up to 2000 characters after trimming | no | defaults to empty string; the client's wishes |
 | privacyConsent | `true` | yes | consent to store and use the details to answer the request; anything else is `422` |
 | status | `RequestStatus` | yes | backend-assigned; `PENDING` on create |
-| organizerNote | string, up to 2000 characters, or `null` | no | message from the organizer to the client; required when the status is set to `NEEDS_INFO` or `REJECTED` |
-| statusChangedAt | timestamp | yes | backend-assigned; equals `createdAt` on create |
+| organizerNote | string, up to 2000 characters, or `null` | yes | message from the organizer to the client; required when the status is set to `NEEDS_INFO` or `REJECTED` |
+| statusChangedAt | timestamp | yes | backend-assigned; equals `createdAt` on create; updated on every status change |
 | createdAt | timestamp | yes | backend-assigned |
-| updatedAt | timestamp | yes | backend-assigned |
+| updatedAt | timestamp | yes | backend-assigned; changes with the status and the colour |
 | package | `{id, title, eventType, coverImageUrl}` or `null` | yes | read-only summary, included in every response |
-| notification | `{ email: NotificationStatus }` or `null` | yes | read-only. The `POST` response always has `{email: 'QUEUED'}`. Afterwards, organizers see the delivery state; for everyone else it is `null`. See Organizer email notification |
+| notification | `{ email: 'NOT_CONFIGURED' }` or `null` | yes | read-only; see Organizer email notification. `{email: 'NOT_CONFIGURED'}` in the `POST` response and for organizers; `null` when a client reads their own request |
 
-**Organizer-only fields.** These keys are left out of the response (not just `null`) for guests, clients and
-staff; the organizer view is a separate response schema (ADR-021):
+`id`, `clientId`, `status` and the timestamps are server-set; a request body that sends them is not rejected, the
+values are ignored. An explicit `null` is `422` for every create field except `packageId` and `budget`.
+
+**Organizer-only fields.** These keys are left out of the response (not just `null`) for guests and clients;
+the organizer view is a separate response schema (ADR-021):
 
 | Field | Type | Notes |
 | --- | --- | --- |
 | client | `{id, displayName, email}` or `null` | the account that sent it; `null` for guest requests |
-| clientContactId | number or `null` | the ClientContact an organizer linked this request to; always `null` on create (see below) |
+| clientContactId | `null` | always `null` until ClientContact is built (see below) |
 | planningColor | `PlanningColor` or `null` | organizer's colour for planning; defaults to `null` |
 | seenByOrganizerAt | timestamp or `null` | first time an organizer opened it; `null` = unread |
 
-**Contact snapshot and ClientContact (ADR-021).** Emails are not verified, so a submitted `contactEmail`
-proves nothing about who the sender is:
-- The contact fields are the request's own snapshot. A request never creates, changes or links a
-  ClientContact, so it cannot overwrite a real client's details or claim a real client's email first.
-- Every request arrives unlinked (`clientContactId: null`). An organizer creates a ClientContact from the
-  snapshot or links the request to an existing one. This applies to signed-in clients too, and an owner's
-  `PATCH` (even of `contactEmail`) never changes the link.
-- Nothing in the response depends on whether the email is already known, so it reveals nothing about it.
-- Automatic linking may come only with a verified-email flow, decided separately.
+**Contact snapshot (ADR-021).** Emails are not verified, so a submitted `contactEmail` proves nothing about who
+the sender is. The contact fields are the request's own snapshot; a request is never linked to an account or a
+client record by its email. Nothing in the response depends on whether the email is already known.
+ClientContact (one record per client, linked by an organizer) is *planned*; until then `clientContactId` is
+`null`.
 
-**Relations:** a request belongs to zero or one client account (guest requests have none), to zero or one
-package and to zero or one ClientContact. Requests are never deleted; users are deactivated, not deleted, and
-`clientId` is `SET NULL` if an account is ever removed by an administrator (ADR-019).
+**Relations:** a request belongs to zero or one client account (guest requests have none) and to zero or one
+package. Requests are never deleted; `clientId` is `SET NULL` if an account is ever removed by an administrator,
+and `packageId` is `RESTRICT` (packages are archived, never deleted) (ADR-019).
 
 **Status flow:**
 
 ```
 PENDING ──► IN_REVIEW ──► ACCEPTED
    │            │  ▲
-   │            ▼  │ (client updates the request)
+   │            ▼  │
    │        NEEDS_INFO
    │            │
    └────────────┴──────► REJECTED
@@ -403,57 +404,55 @@ PENDING ──► IN_REVIEW ──► ACCEPTED
 
 | From | Allowed to | Who |
 | --- | --- | --- |
-| `PENDING` | `IN_REVIEW` | Organizer |
-| `PENDING` | `REJECTED` | Organizer |
-| `IN_REVIEW` | `NEEDS_INFO` | Organizer |
-| `IN_REVIEW` | `ACCEPTED`, `REJECTED` | Organizer |
-| `NEEDS_INFO` | `IN_REVIEW` | automatically, when the owner updates the request; or Organizer |
-| `NEEDS_INFO` | `REJECTED` | Organizer |
+| `PENDING` | `IN_REVIEW`, `REJECTED` | Organizer |
+| `IN_REVIEW` | `NEEDS_INFO`, `ACCEPTED`, `REJECTED` | Organizer |
+| `NEEDS_INFO` | `IN_REVIEW`, `REJECTED` | Organizer (*planned:* also automatically when the owner edits the request) |
 | `ACCEPTED`, `REJECTED` | none (final) | |
 
-Any other transition returns `409 invalid_status_transition`. Every status change updates `statusChangedAt`.
+Any other transition returns `409 invalid_status_transition`. `NEEDS_INFO` and `REJECTED` need a non-empty
+`organizerNote` (otherwise `422`, `fieldErrors.organizerNote`); for other statuses a note is optional and an
+empty one keeps the previous note. Every status change updates `statusChangedAt`.
 
 **Access rules:**
 
-| Caller | `POST /api/requests` | `GET` list | `GET /:id` | `PATCH /:id` | `PATCH /:id/status` |
-| --- | --- | --- | --- | --- | --- |
-| Guest (no token) | yes, `clientId: null` | `401` | `401` | `401` | `401` |
-| Client | yes, `clientId` from the token | own requests only | own: `200`; anyone else's: `404` | own: `200`; anyone else's: `404` | `403 organizer_only` |
-| Staff | `403 client_only` | `403 role_not_allowed` | `403 role_not_allowed` | `403 client_only` | `403 organizer_only` |
-| Organizer | `403 client_only` | all, including guest requests | `200` | `403 client_only` | `200` |
+| Caller | `POST /api/requests` | `GET` list | `GET /:requestId` | status, colour, seen |
+| --- | --- | --- | --- | --- |
+| Guest (no token) | yes, `clientId: null` | `401` | `401` | `401` |
+| Client | yes, `clientId` from the token | own requests only | own: `200`; anyone else's: `404` | `403 organizer_only` |
+| Staff | `403 client_only` | `403 role_not_allowed` | `403 role_not_allowed` | `403 organizer_only` |
+| Organizer | `403 client_only` | all, including guest requests | `200` | `200` |
 
 - Guest requests are visible only to organizers; they do not appear in any client's list.
-- For a client, a request that is not theirs does not exist: `GET` and `PATCH` return `404 request_not_found`.
-  Ownership is checked before editability, so `409 request_not_editable` is only ever returned to the owner.
-- The owner can edit a request only while it is `PENDING` or `NEEDS_INFO` (otherwise `409 request_not_editable`).
-  Editing a `NEEDS_INFO` request moves it to `IN_REVIEW`.
-- Requests cannot be withdrawn, cancelled or deleted in the MVP. Cancellation will come later
-  with its own status and workflow.
-- The organizer sees all requests and changes the status as allowed above, never the client's fields.
-- *Changed (guest requests): visitors can request an event before accounts exist; the contact fields were
-  already part of the request, so only `clientId` became nullable and `privacyConsent` was added.*
+- For a client, a request that is not theirs does not exist: `GET` returns `404 request_not_found`, the same as
+  for an unknown id.
+- Writes check the role before looking the request up: a non-organizer with a valid request gets
+  `403 organizer_only` for every id.
+- A malformed or invalid token on `POST` is `401 invalid_token`, never a silent guest request.
+- Requests cannot be withdrawn, cancelled or deleted in the MVP.
+- The organizer changes the status, colour and read state, never the client's fields.
 
-**Abuse protection** (see Conventions; required before `POST /api/requests` is public):
-- the rate limit per client IP and per `contactEmail`, `429 too_many_requests` with `Retry-After`;
-- the body size is bounded by the field limits above; unknown fields are ignored;
-- a burst of requests must not turn into a burst of organizer emails. ADR-018 currently sends one email per
-  request; whether and how emails are coalesced (and what `notification.email` then means per request) is
-  decided with the EventRequest phase, as a change to ADR-018.
+**Abuse protection** (*planned*, see Conventions and P17; required before `POST /api/requests` is public): a
+rate limit per client IP and per `contactEmail`, `429 too_many_requests` with `Retry-After`.
 
 | Route | Auth | Body | Response |
 | --- | --- | --- | --- |
-| `GET /api/requests?status=&eventType=&packageId=&search=&page=&size=` | Client (own) or Organizer | none | `200 {total, items, pages}`; `401`, `403 role_not_allowed` (staff) |
-| `GET /api/requests/:id` | Owner or Organizer | none | `200` request; `401`, `403 role_not_allowed` (staff), `404 request_not_found` |
-| `POST /api/requests` | Public or Client | `{packageId?, eventType, eventDate, preferredMeetingDate, guestCount, location, budget?, contactName, contactEmail, contactPhone, message?, privacyConsent}` | `201` request with `notification: {email: 'QUEUED'}`; `401 invalid_token`, `403 client_only`, `404 package_not_found`, `409 package_not_available`, `422`, `429` |
-| `PATCH /api/requests/:id` | Owner | any subset of the create fields except `packageId` and `privacyConsent` | `200` request; `401`, `403 client_only`, `404 request_not_found`, `409 request_not_editable`, `422` |
-| `PATCH /api/requests/:id/status` | Organizer | `{status, organizerNote?}` | `200` request; `401`, `403 organizer_only`, `404`, `409 invalid_status_transition`, `422` |
+| `POST /api/requests` | Public or Client | `{packageId?, eventType, eventDate, preferredMeetingDate, guestCount, location, budget?, contactName, contactEmail, contactPhone, message?, privacyConsent}` | `201` request with `notification: {email: 'NOT_CONFIGURED'}`; `401 invalid_token`, `403 client_only`, `404 package_not_found`, `409 package_not_available`, `422` |
+| `GET /api/requests?status=&eventType=&packageId=&search=&page=&size=` | Client (own) or Organizer | none | `200 {total, items, pages}`; `401`, `403 role_not_allowed` (staff), `422` |
+| `GET /api/requests/:requestId` | Owner or Organizer | none | `200` request; `401`, `403 role_not_allowed` (staff), `404 request_not_found`, `422` |
+| `PATCH /api/requests/:requestId/status` | Organizer | `{status, organizerNote?}` | `200` request; `401`, `403 organizer_only`, `404`, `409 invalid_status_transition`, `422` |
+| `PATCH /api/requests/:requestId/color` | Organizer | `{color}`: a `PlanningColor` or `null` (clears it); the key is required | `200` request; `401`, `403 organizer_only`, `404`, `422` |
+| `POST /api/requests/:requestId/seen` | Organizer | none | `200` request; idempotent, the first `seenByOrganizerAt` is kept; `401`, `403 organizer_only`, `404`, `422` |
+| `PATCH /api/requests/:requestId` *(planned)* | Owner | any subset of the create fields except `packageId` and `privacyConsent`; only while `PENDING` or `NEEDS_INFO` (otherwise `409 request_not_editable`); editing a `NEEDS_INFO` request moves it to `IN_REVIEW` | `200` request |
 
-List query parameters:
+`:requestId` is an integer from `1` to `2 147 483 647` (`fieldErrors.requestId`).
+
+List query parameters (all optional, combined with AND); each out of range is `422` with its key:
 - `status`: one `RequestStatus`
 - `eventType`: one `EventType`
-- `packageId`: number
-- `search`: organizers only; case-insensitive match on `contactName` or `contactEmail`
-- Sorted by `createdAt`, newest first.
+- `packageId`: integer `1`–`2 147 483 647`
+- `search`: up to 80 characters; organizers only (ignored for clients); case-insensitive match on `contactName`
+  or `contactEmail`; `%` and `_` match literally
+- Sorted by `createdAt`, newest first, then `id` descending.
 
 ## Frontend status display
 
@@ -462,26 +461,24 @@ is in `frontend/DESIGN.md` under "Statuses":
 `PENDING` → `status-pending`, `IN_REVIEW` → `status-in-review`, `NEEDS_INFO` → `status-needs-info`,
 `ACCEPTED` → `status-accepted`, `REJECTED` → `status-rejected`.
 
-## Organizer email notification *(planned)*
+## Organizer email notification
 
-The organizer email goes through a transactional outbox (ADR-018): `POST /api/requests` saves the request and
-one outbox row in the same transaction, and the email is sent only after the commit, with retries. The request
-is saved even when the email is never sent. Sending happens only on the server; the browser never holds
-provider keys.
+**MVP (implemented):** no email is sent. Every request reports `notification: {email: 'NOT_CONFIGURED'}` in the
+`POST` response and in the organizer views, so the UI can say the request was received without claiming that
+anyone was emailed; a client reading their own request gets `notification: null`.
+
+*Planned (ADR-018):* a transactional outbox. `POST /api/requests` saves the request and one outbox row in the
+same transaction, and the email is sent only after the commit, with retries. The request is saved even when the
+email is never sent; sending happens only on the server. The statuses will then be:
 
 | `NotificationStatus` | Meaning | Who sees it |
 | --- | --- | --- |
-| `QUEUED` | saved, not sent yet; the only value a `POST` response can have | everyone, in the `POST` response; organizers afterwards, until it is sent or fails |
+| `QUEUED` | saved, not sent yet; the only value a `POST` response can have once the outbox exists | everyone, in the `POST` response; organizers afterwards, until it is sent or fails |
 | `SENT` | the provider accepted the email | organizers |
 | `FAILED` | retries are exhausted | organizers |
-| `NOT_CONFIGURED` | no provider is configured on the server | organizers |
+| `NOT_CONFIGURED` | no provider is configured on the server (the MVP value) | organizers |
 
-The `notification` key is in every request response (ADR-018): `{email: 'QUEUED'}` in the `POST` response
-for every caller; afterwards the current state for organizers and `null` for everyone else. The create
-response never claims an email was sent: the UI says the request was received and the team will be notified.
-
-Settings, retry policy and the template are specified with the EventRequest phase.
-The frontend mock currently returns `NOT_CONFIGURED`; it switches to `QUEUED` in the paired frontend change.
+Settings, retry policy and the template are specified when the outbox is built.
 
 ## Organizer workspace (dashboard) *(planned)*
 
@@ -489,7 +486,8 @@ Everything in this section is a draft: each part is specified with `/brief` (rou
 pagination and constraints, as for EventRequest) before it is built. All of it is **organizer only** unless
 stated. Server-side role checks are required; the frontend guards are only a convenience.
 
-**Extra request routes:** `PATCH /api/requests/:id/color` `{color}` · `POST /api/requests/:id/seen`.
+**Request colour and read state** are implemented with EventRequest (`PATCH /api/requests/:requestId/color`,
+`POST /api/requests/:requestId/seen`).
 
 **PlanningColor:** `CHAMPAGNE` | `SAGE` | `SKY` | `ROSE` | `LAVENDER` | `SAND` (fixed palette, contrast-checked).
 

@@ -9,6 +9,7 @@ from app.auth.services.auth import IAuthService
 from app.database.session_factory import ISessionFactory
 from app.listings.services.listing import IListingService
 from app.packages.services.event_package import IEventPackageService
+from app.requests.services.event_request import IEventRequestService
 from app.utils.di import add_to_di_container, get_from_di_container, remove_from_di_container
 from tests.unit.utils import MockSessionFactory
 from tests.utils import create_current_user
@@ -47,3 +48,11 @@ def package_service() -> Generator[Mock]:
     add_to_di_container(IEventPackageService, mock_service)
     yield mock_service
     remove_from_di_container(IEventPackageService)
+
+
+@pytest.fixture
+def request_service() -> Generator[Mock]:
+    mock_service = create_autospec(IEventRequestService, instance=True)
+    add_to_di_container(IEventRequestService, mock_service)
+    yield mock_service
+    remove_from_di_container(IEventRequestService)
