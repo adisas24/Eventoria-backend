@@ -45,6 +45,7 @@ def send_request(client: TestClient, headers: dict[str, str] | None = None) -> i
         "eventType": "WEDDING",
         "eventDate": "2026-09-12",
         "preferredMeetingDate": "2026-07-01",
+        "preferredMeetingTime": "10:30",
         "guestCount": 80,
         "location": "Budva",
         "contactName": "Ana Petrović",
@@ -690,7 +691,7 @@ def test_markers_follow_the_request_and_the_role(
     assert [(m["kind"], m["date"], m["tentative"]) for m in organizer["markers"]] == [
         ("MEETING", "2026-07-01", True)
     ]
-    assert organizer["markers"][0]["title"] == "First meeting (preferred) — Wedding (custom)"
+    assert organizer["markers"][0]["title"] == "First meeting (preferred, 10:30) — Wedding (custom)"
     dday = client.get("/api/planning", params=EVENT_WEEK, headers=organizer_headers).json()
     assert [(m["key"], m["title"], m["tentative"]) for m in dday["markers"]] == [
         (f"dday-{request_id}", "D-DAY — Wedding (custom)", True)  # not accepted yet

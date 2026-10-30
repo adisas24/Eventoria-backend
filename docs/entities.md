@@ -37,7 +37,7 @@ Error codes below are marked the same way.
   | Kind | Format | Meaning | Fields |
   | --- | --- | --- | --- |
   | Calendar date | `YYYY-MM-DD`, no time, no zone | a day **in Europe/Podgorica**; stored as SQL `DATE` and never converted | `eventDate`, `preferredMeetingDate`, task `date`; later `noteDate`; planning `from`/`to` are query parameters in the same format, never stored |
-  | Local wall time | `HH:mm` | Podgorica local time on a calendar date | task `startTime` |
+  | Local wall time | `HH:mm` | Podgorica local time on a calendar date | task `startTime`, `preferredMeetingTime` |
   | Timestamp | ISO 8601 in UTC with `Z` (`2026-10-12T09:30:00Z`) | an instant, assigned by the backend; the UI shows it in Europe/Podgorica | `createdAt`, `updatedAt`, `statusChangedAt`, `seenByOrganizerAt` |
 
   "Today" in every date rule ("after today") is the current date in Europe/Podgorica, not in UTC.
@@ -357,6 +357,7 @@ Code: backend `app/requests/`; frontend `frontend/src/features/event-requests/` 
 | eventType | `EventType` | yes | must match the package's `eventType` when `packageId` is set (otherwise `422`, `fieldErrors.eventType`) |
 | eventDate | calendar date `YYYY-MM-DD` | yes | must be after today (Europe/Podgorica) |
 | preferredMeetingDate | calendar date `YYYY-MM-DD` | yes | the client's preferred day for the first consultation; after today (Europe/Podgorica) and before `eventDate`. A preference only: nothing is booked, the organizer confirms the appointment |
+| preferredMeetingTime | `HH:mm` (`00:00`–`23:59`, 24-hour) | yes on create | the preferred time of that first consultation, a wall time in Europe/Podgorica; also a preference, never a booking. `null` in responses for requests sent before the time was asked for (no time is invented) |
 | guestCount | integer, 1–2000 | yes | within the package's `minGuests`–`maxGuests` when `packageId` is set (otherwise `422`, `fieldErrors.guestCount`) |
 | location | string, 2–120 characters after trimming | yes | city or venue |
 | budget | money, at most 10 000 000, or `null` | no | the client's estimated budget |
@@ -441,7 +442,7 @@ rate limit per client IP and per `contactEmail`, `429 too_many_requests` with `R
 
 | Route | Auth | Body | Response |
 | --- | --- | --- | --- |
-| `POST /api/requests` | Public or Client | `{packageId?, eventType, eventDate, preferredMeetingDate, guestCount, location, budget?, contactName, contactEmail, contactPhone, message?, privacyConsent}` | `201` request with `notification: {email: 'NOT_CONFIGURED'}`; `401 invalid_token`, `403 client_only`, `404 package_not_found`, `409 package_not_available`, `422` |
+| `POST /api/requests` | Public or Client | `{packageId?, eventType, eventDate, preferredMeetingDate, preferredMeetingTime, guestCount, location, budget?, contactName, contactEmail, contactPhone, message?, privacyConsent}` | `201` request with `notification: {email: 'NOT_CONFIGURED'}`; `401 invalid_token`, `403 client_only`, `404 package_not_found`, `409 package_not_available`, `422` |
 | `GET /api/requests?status=&eventType=&packageId=&search=&page=&size=` | Client (own) or Organizer | none | `200 {total, items, pages}`; `401`, `403 role_not_allowed` (staff), `422` |
 | `GET /api/requests/:requestId` | Owner or Organizer | none | `200` request; `401`, `403 role_not_allowed` (staff), `404 request_not_found`, `422` |
 | `PATCH /api/requests/:requestId/status` | Organizer | `{status, organizerNote?}` | `200` request; `401`, `403 organizer_only`, `404`, `409 invalid_status_transition`, `422` |
@@ -574,7 +575,7 @@ Reports and their attachments cannot be edited or deleted in the MVP.
   - `D_DAY` (`key` `dday-{requestId}`) on the `eventDate` of each request that is not `REJECTED`:
     "D-DAY — {eventLabel}", `tentative` until the request is `ACCEPTED`.
   - `MEETING` (`key` `meeting-{requestId}`) on the `preferredMeetingDate` of each request that is not `REJECTED`:
-    "First meeting (preferred) — {eventLabel}", always `tentative`; organizers only.
+    "First meeting (preferred, {HH:mm}) — {eventLabel}" (without the time when the request has none), always `tentative`; organizers only.
   - Ordered by `requestId`, a request's `D_DAY` before its `MEETING`; the board places them by `date`.
   - Staff get only the `D_DAY` markers of requests they have at least one task for.
 

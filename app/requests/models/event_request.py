@@ -96,6 +96,10 @@ class EventRequest(Base):
     event_type: Mapped[str] = mapped_column(String(20))
     event_date: Mapped[date] = mapped_column(Date)
     preferred_meeting_date: Mapped[date] = mapped_column(Date)
+    # HH:mm, a wall time in Europe/Podgorica (ADR-020); a preference, never a booking. NULL for requests
+    # sent before the field existed. Its format is checked by the API schema: a CHECK on this existing
+    # table would make SQLite rebuild it, a needless risk for the rows that reference it.
+    preferred_meeting_time: Mapped[str | None] = mapped_column(String(5))
     guest_count: Mapped[int]
     location: Mapped[str] = mapped_column(String(120))
     budget: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))

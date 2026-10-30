@@ -75,7 +75,8 @@ class PlanningService(IPlanningService):
                     _marker(request, "D_DAY", request.event_date, f"D-DAY — {label}", tentative)
                 )
             if with_meetings and start <= request.preferred_meeting_date <= end:
-                title = f"First meeting (preferred) — {label}"
+                at = f", {request.preferred_meeting_time}" if request.preferred_meeting_time else ""
+                title = f"First meeting (preferred{at}) — {label}"
                 markers.append(
                     _marker(request, "MEETING", request.preferred_meeting_date, title, True)
                 )

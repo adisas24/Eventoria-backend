@@ -8,9 +8,12 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 
+from app.database.session_factory import ISessionFactory
+from app.requests.models.event_request import EventRequest
 from app.utils.clock import IClock
-from app.utils.di import add_to_di_container, remove_from_di_container
+from app.utils.di import add_to_di_container, get_from_di_container, remove_from_di_container
 from tests.utils import FixedClock
 
 pytestmark = pytest.mark.integration
@@ -49,6 +52,7 @@ def request_body(**overrides: Any) -> dict[str, Any]:
         "eventType": "WEDDING",
         "eventDate": "2026-09-12",
         "preferredMeetingDate": "2026-07-01",
+        "preferredMeetingTime": "10:30",
         "guestCount": 80,
         "location": "Budva",
         "budget": 12000.5,
@@ -441,3 +445,57 @@ def test_bad_request_id_is_422_request_id(
 
     assert response.status_code == 422
     assert set(response.json()["fieldErrors"]) == {"requestId"}
+
+
+# --- preferred first meeting time ------------------------------------------------------------------
+
+
+def test_the_preferred_meeting_time_is_saved_for_package_and_custom_requests(
+    client: TestClient, organizer_headers: dict[str, str]
+) -> None:
+    package = make_package(client, organizer_headers)
+    with_package = send(client, packageId=package["id"], preferredMeetingTime="09:00").json()
+    custom = send(client, packageId=None, eventType="PRIVATE", preferredMeetingTime="15:30").json()
+
+    assert (with_package["preferredMeetingTime"], custom["preferredMeetingTime"]) == (
+        "09:00",
+        "15:30",
+    )
+    detail = client.get(f"/api/requests/{custom['id']}", headers=organizer_headers).json()
+    assert (detail["preferredMeetingDate"], detail["preferredMeetingTime"]) == (
+        "2026-07-01",
+        "15:30",
+    )
+
+
+@pytest.mark.parametrize("value", [None, "", "9:30", "24:00", "12:60", "noon"])
+def test_a_missing_or_invalid_meeting_time_is_422(client: TestClient, value: str | None) -> None:
+    response = send(client, preferredMeetingTime=value)
+
+    assert response.status_code == 422
+    assert set(response.json()["fieldErrors"]) == {"preferredMeetingTime"}
+
+
+def test_a_request_from_before_the_time_existed_still_reads(
+    client: TestClient, organizer_headers: dict[str, str]
+) -> None:
+    created = send(client).json()
+    # Older rows have no time; the API never sends one any more, so the test clears it directly.
+    with get_from_di_container(ISessionFactory)() as session:
+        session.execute(
+            update(EventRequest)
+            .where(EventRequest.id == created["id"])
+            .values(preferred_meeting_time=None)
+        )
+        session.commit()
+
+    detail = client.get(f"/api/requests/{created['id']}", headers=organizer_headers).json()
+    assert (detail["preferredMeetingDate"], detail["preferredMeetingTime"]) == ("2026-07-01", None)
+    board = client.get(
+        "/api/planning",
+        params={"from": "2026-06-29", "to": "2026-07-05"},
+        headers=organizer_headers,
+    ).json()
+    assert [m["title"] for m in board["markers"]] == [
+        "First meeting (preferred) — Wedding (custom)"
+    ]

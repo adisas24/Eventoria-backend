@@ -23,6 +23,8 @@ ContactPhone = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r
 Location = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)]
 Message = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+# A 24-hour wall time in Europe/Podgorica, 00:00-23:59.
+MeetingTime = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 # A Money amount with the form's upper bound; a JSON number on the way out.
 Budget = Annotated[
     Decimal,
@@ -44,6 +46,7 @@ class EventRequestCreateRequestSchema(CamelCaseModel):
     event_type: EventType
     event_date: date
     preferred_meeting_date: date
+    preferred_meeting_time: MeetingTime
     guest_count: Annotated[int, Field(ge=1, le=2000)]
     location: Location
     budget: Budget | None = None
@@ -102,6 +105,8 @@ class EventRequestResponseSchema(CamelCaseResponseModel):
     event_type: EventType
     event_date: date
     preferred_meeting_date: date
+    # None for requests sent before the time was asked for.
+    preferred_meeting_time: str | None
     guest_count: int
     location: str
     budget: Budget | None
