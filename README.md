@@ -112,3 +112,9 @@ poetry add <package>                              # add a dependency (updates py
 | `.github/workflows/ci.yml` | lint, mypy and pytest on every push and pull request |
 
 The hooks are Node scripts so they run on Windows, macOS and Linux without extra installs.
+
+
+## Frontend Repository
+
+[Eventoria Frontend](https://github.com/adisas24/Eventoria)
+
