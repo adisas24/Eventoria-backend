@@ -45,6 +45,14 @@ class ConflictException(AppBaseException):
     pass
 
 
+class UnprocessableException(AppBaseException):
+    """A 422 from our own code, for rules Pydantic cannot check (they need stored data or several inputs).
+
+    Extends AppBaseException directly: the handler takes the first isinstance match, so a subclass of
+    InvalidRequestException would answer 400.
+    """
+
+
 class ServerException(AppBaseException):
     pass
 

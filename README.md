@@ -1,4 +1,7 @@
-# AI-DEV 2026 · Workshop 4 · Backend starter
+# Eventoria backend
+
+The API for Eventoria, an event planning and booking platform. The frontend is in its own repository:
+[github.com/adisas24/Eventoria](https://github.com/adisas24/Eventoria).
 
 FastAPI API with a SQLite/Postgres database and JWT auth, laid out the way a production service is:
 one package per domain, services and repositories behind Protocols, dependency injection, one
@@ -8,6 +11,38 @@ The frontend from Workshop 3 lives in its own repository. The contract between t
 `docs/entities.md`: field names, types, routes, status codes and the error shape. A change to it is made
 in both repositories in the same pull request.
 
+## Features
+
+Event packages (`app/packages`):
+- A public catalogue of published packages, with search by title and filters for event type, price range and
+  guest count.
+- Organizers create and edit packages, move them between draft, published and archived, and see drafts and
+  archived packages. Packages are archived, never deleted.
+- Each package has included services (their prices add up to the starting price, computed by the backend) and
+  optional paid extras, per event or per guest.
+- Organizers upload JPG, PNG or WebP photos for the cover and gallery. A photo is public only while a published
+  package uses it.
+
+Event requests (`app/requests`):
+- Guests and signed-in clients send a request for a package or for a custom event, with the event date, a
+  preferred first meeting date and time, guest count, location, budget and contact details.
+- Clients see only their own requests. Organizers see all of them, with filters and search by contact name or
+  email.
+- Organizers move a request through a fixed status flow (pending, in review, needs info, accepted, rejected),
+  give it a planning colour, and mark it as read.
+
+Tasks and planning (`app/tasks`):
+- Organizers create, edit, reassign and delete tasks linked to a request and assigned to a staff member. A task
+  that has reports cannot be deleted.
+- Staff see only their assigned tasks and update their status.
+- Staff write reports on their tasks, with up to 5 private attachments per report (JPG, PNG, WebP, PDF or DOCX).
+  Organizers read all reports.
+- A planning feed for a date range (up to 42 days) returns tasks plus D-DAY and first-meeting markers taken
+  from the requests. Organizers also get the requests and staff members to choose from in the task form.
+
+The Listing domain is the course starter's reference example. Eventoria features are in app/packages,
+app/requests and app/tasks.
+
 ## Run it
 
 Prerequisites: Python 3.13 and [Poetry](https://python-poetry.org/docs/#installation)
@@ -15,12 +50,25 @@ Prerequisites: Python 3.13 and [Poetry](https://python-poetry.org/docs/#installa
 
 ```bash
 poetry install            # creates .venv (in the project) and installs everything from poetry.lock
+cp -n .env.example .env   # first time only; -n never overwrites an existing .env
+                          # then open .env and make sure it has ENVIRONMENT=dev (see below)
 poetry run migrate        # creates data/app.db with all tables (alembic upgrade head)
-poetry run seed           # demo user demo@example.com / demo1234 and 3 listings
+poetry run seed           # dev only: organizer@example.com, staff@example.com and demo@example.com (client),
+                          # each with a random password printed once after saving; 9 event packages and 3 listings
 poetry run start          # http://localhost:8000/docs
 ```
 
-Configuration is read from `.env` (copy `.env.example`); every variable has a working default.
+Configuration is read from `.env`, which is gitignored and stays on your machine:
+
+- `ENVIRONMENT` is **required** and has no default. Set `ENVIRONMENT=dev` locally; without it `seed` and
+  `start` stop with `1 validation error for Settings` / `ENVIRONMENT` / `Field required` (migrations do not
+  need it). The error never shows the
+  values read from `.env`.
+- Outside `dev` the app refuses to start with the development `JWT_SECRET_KEY` or a key shorter than 32 bytes,
+  and `seed` refuses to run. Generate a key with `python -c "import secrets; print(secrets.token_hex(32))"`.
+- A container (`docker/`) gets the same variables from its environment; the image sets none of them.
+- Every other variable has a working default.
+
 The frontend dev server proxies `/api` to port 8000, so run both at once.
 
 ## Switch to Postgres
@@ -32,6 +80,12 @@ poetry run migrate && poetry run seed
 ```
 
 Nothing else changes: the same models, migrations and tests run against both databases.
+
+> **Required fix before Postgres is used with a real password:** `alembic/env.py` passes the database URL
+> through Alembic's ini config, and a password containing any character that needs URL encoding (anything
+> other than letters, digits and `-._~`, e.g. `@ : / % # ? ! $`) makes that step fail with an error message
+> that contains the full URL, password included. The local `app:app` dev database is not
+> affected. See `docs/phase-1-prerequisites.md` (P1); do not paste such errors into issues or chats.
 
 ## Layout
 
@@ -113,8 +167,7 @@ poetry add <package>                              # add a dependency (updates py
 
 The hooks are Node scripts so they run on Windows, macOS and Linux without extra installs.
 
+## Credits
 
-## Frontend Repository
-
-[Eventoria Frontend](https://github.com/adisas24/Eventoria)
-
+Built by Adisa Slijepčević as an individual project during the AI-DEV 2026 program at Coinis DevelopersLab, on
+top of the course starter template.

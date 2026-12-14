@@ -12,7 +12,9 @@ from app.utils.di import add_to_di_container
 from tests.utils import TestSettings
 
 settings = TestSettings(
-    JWT_SECRET_KEY="test_secret_key_with_at_least_32_bytes!", DATABASE_URL="sqlite://"
+    ENVIRONMENT="test",
+    JWT_SECRET_KEY="test_secret_key_with_at_least_32_bytes!",
+    DATABASE_URL="sqlite://",
 )
 add_to_di_container(Settings, settings)
 add_to_di_container(DBSettings, settings)

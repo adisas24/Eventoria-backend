@@ -149,6 +149,22 @@ class Seed(BaseCommand):
         seed()
 
 
+class RotateDevPasswords(BaseCommand):
+    name = "rotate-dev-passwords"
+    description = "dev only: new passwords for the seeded team accounts (dry run unless --execute)"
+
+    def add_arguments(self, parser: ArgumentParser) -> None:
+        parser.add_argument(
+            "--execute", action="store_true", help="ask for the new passwords and save them"
+        )
+
+    def handle(self, execute: bool) -> None:
+        from app.dev_passwords import rotate_dev_passwords
+
+        configure_settings()
+        rotate_dev_passwords(execute=execute)
+
+
 def configure_settings() -> None:
     basicConfig(level=INFO)
 
@@ -164,7 +180,16 @@ def configure_settings() -> None:
 
 def main(args: list[str]) -> None:
     CommandRunner(
-        commands=[RunServer, Test, Typecheck, Lint, MakeMigrations, Migrate, Seed],
+        commands=[
+            RunServer,
+            Test,
+            Typecheck,
+            Lint,
+            MakeMigrations,
+            Migrate,
+            Seed,
+            RotateDevPasswords,
+        ],
         description="Backend management commands",
     ).execute(args)
 

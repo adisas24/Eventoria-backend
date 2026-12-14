@@ -13,11 +13,19 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete
 
+from app.auth.services.auth import IAuthService
 from app.config.settings import DBSettings, Settings
 from app.database.base import Base
 from app.database.session_factory import ISessionFactory, SessionFactory
+from app.database.session_handler import db_session_handler
 from app.listings.models.listing import Listing
-from app.users.models.user import User
+from app.packages.models.event_package import EventPackage
+from app.requests.models.event_request import EventRequest
+from app.seeds.models.applied_seed import AppliedSeed
+from app.tasks.models.task import Task
+from app.tasks.models.task_report import TaskReport
+from app.tasks.models.task_report_attachment import TaskReportAttachment
+from app.users.models.user import User, UserRole
 from app.utils.di import add_to_di_container, get_from_di_container
 
 pytestmark = pytest.mark.integration
@@ -63,6 +71,14 @@ def clean_tables() -> Generator[None]:
     yield
     session_factory = get_from_di_container(ISessionFactory)
     with session_factory() as session:
+        # Packages first: their RESTRICT foreign key to users would block deleting a user (ADR-019);
+        # the package child rows go with them through ON DELETE CASCADE.
+        session.execute(delete(TaskReportAttachment))  # RESTRICT to reports and tasks
+        session.execute(delete(TaskReport))  # RESTRICT to tasks: reports before tasks
+        session.execute(delete(Task))  # RESTRICT to requests and users
+        session.execute(delete(EventRequest))  # its RESTRICT to packages comes first
+        session.execute(delete(EventPackage))
+        session.execute(delete(AppliedSeed))
         session.execute(delete(Listing))
         session.execute(delete(User))
         session.commit()
@@ -96,3 +112,28 @@ def listing_id(client: TestClient, auth_headers: dict[str, str]) -> int:
     )
     assert response.status_code == 201, response.text
     return int(response.json()["id"])
+
+
+@db_session_handler
+def _provision(email: str, role: UserRole) -> None:
+    # Team accounts have no public sign-up; tests provision them the way the dev seed does.
+    get_from_di_container(IAuthService).provision_account(
+        email=email, password="team-secret-123", display_name=email.split("@")[0], role=role
+    )
+
+
+def team_headers(client: TestClient, email: str, role: UserRole) -> dict[str, str]:
+    _provision(email, role)
+    response = client.post("/api/auth/login", json={"email": email, "password": "team-secret-123"})
+    assert response.status_code == 200, response.text
+    return {"Authorization": f"Bearer {response.json()['token']}"}
+
+
+@pytest.fixture
+def organizer_headers(client: TestClient) -> dict[str, str]:
+    return team_headers(client, "olivera@example.com", UserRole.ORGANIZER)
+
+
+@pytest.fixture
+def staff_headers(client: TestClient) -> dict[str, str]:
+    return team_headers(client, "stefan@example.com", UserRole.STAFF)

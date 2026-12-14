@@ -8,6 +8,10 @@ import pytest
 from app.auth.services.auth import IAuthService
 from app.database.session_factory import ISessionFactory
 from app.listings.services.listing import IListingService
+from app.packages.services.event_package import IEventPackageService
+from app.requests.services.event_request import IEventRequestService
+from app.tasks.services.planning import IPlanningService
+from app.tasks.services.task import ITaskService
 from app.utils.di import add_to_di_container, get_from_di_container, remove_from_di_container
 from tests.unit.utils import MockSessionFactory
 from tests.utils import create_current_user
@@ -38,3 +42,35 @@ def listing_service() -> Generator[Mock]:
     add_to_di_container(IListingService, mock_service)
     yield mock_service
     remove_from_di_container(IListingService)
+
+
+@pytest.fixture
+def package_service() -> Generator[Mock]:
+    mock_service = create_autospec(IEventPackageService, instance=True)
+    add_to_di_container(IEventPackageService, mock_service)
+    yield mock_service
+    remove_from_di_container(IEventPackageService)
+
+
+@pytest.fixture
+def request_service() -> Generator[Mock]:
+    mock_service = create_autospec(IEventRequestService, instance=True)
+    add_to_di_container(IEventRequestService, mock_service)
+    yield mock_service
+    remove_from_di_container(IEventRequestService)
+
+
+@pytest.fixture
+def task_service() -> Generator[Mock]:
+    mock_service = create_autospec(ITaskService, instance=True)
+    add_to_di_container(ITaskService, mock_service)
+    yield mock_service
+    remove_from_di_container(ITaskService)
+
+
+@pytest.fixture
+def planning_service() -> Generator[Mock]:
+    mock_service = create_autospec(IPlanningService, instance=True)
+    add_to_di_container(IPlanningService, mock_service)
+    yield mock_service
+    remove_from_di_container(IPlanningService)
