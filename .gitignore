@@ -21,3 +21,27 @@ data/package-images/
 !.vscode/extensions.json
 .idea
 .DS_Store
+
+# Local Claude settings
+.claude/settings.local.json
+
+# Databases and logs
+*.db
+*.sqlite
+*.sqlite3
+*-journal
+*-wal
+*-shm
+*.log
+logs/
+
+# Build and coverage
+htmlcov/
+coverage.xml
+dist/
+build/
+*.egg-info/
+
+# Keys
+*.pem
+*.key
